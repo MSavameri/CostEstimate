@@ -1,0 +1,79 @@
+# Multi-stage build for Go backend and React frontend
+
+# Stage 1: Build React frontend
+FROM node:18-alpine AS frontend-builder
+
+WORKDIR /app/frontend
+
+# Copy frontend package files
+COPY frontend/package*.json ./
+
+# Install dependencies
+RUN npm ci --only=production
+
+# Copy frontend source code
+COPY frontend/ ./
+
+# Build frontend
+RUN npm run build
+
+# Stage 2: Build Go backend
+FROM golang:1.21-alpine AS backend-builder
+
+WORKDIR /app
+
+# Install git (needed for go modules)
+RUN apk add --no-cache git
+
+# Copy go mod files
+COPY go.mod go.sum ./
+
+# Download dependencies
+RUN go mod download
+
+# Copy source code
+COPY *.go ./
+
+# Build the application
+RUN CGO_ENABLED=1 GOOS=linux go build -a -installsuffix cgo -o costestimate .
+
+# Stage 3: Final runtime image
+FROM alpine:latest
+
+# Install sqlite and ca-certificates
+RUN apk --no-cache add sqlite ca-certificates tzdata
+
+# Set timezone (optional, adjust as needed)
+ENV TZ=Asia/Tehran
+
+WORKDIR /app
+
+# Copy the binary from backend-builder
+COPY --from=backend-builder /app/costestimate .
+
+# Copy static files from frontend-builder
+COPY --from=frontend-builder /app/frontend/static ./static
+
+# Copy database schema and migration files if they exist
+COPY *.sql ./ 2>/dev/null || true
+COPY *.db ./ 2>/dev/null || true
+
+# Create non-root user for security
+RUN addgroup -g 1001 -S appgroup && \
+    adduser -u 1001 -S appuser -G appgroup
+
+# Change ownership of app directory
+RUN chown -R appuser:appgroup /app
+
+# Switch to non-root user
+USER appuser
+
+# Expose port
+EXPOSE 8888
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://localhost:8888/health || exit 1
+
+# Run the application
+CMD ["./costestimate"]

@@ -136,3 +136,6 @@ Thumbs.db
 # Build scripts output
 build.log
 build.err
+
+# Docker (keep docker-compose.yml and Dockerfile)
+.dockerignore
