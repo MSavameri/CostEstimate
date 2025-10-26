@@ -1,0 +1,822 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react'
+import api from '../services/api'
+import { useAuth } from '../services/auth'
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend,
+} from 'chart.js'
+import { Line } from 'react-chartjs-2'
+
+// Register Chart.js components
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend
+)
+
+interface EstimationList {
+  id: number
+  name: string
+  user_id: number
+  created_at: string
+  updated_at: string
+}
+
+interface EstimationItem {
+  id: number
+  mesc_code: string
+  description: string
+  quantity: number
+  unit_price: number
+  notes: string
+}
+
+interface EstimationResult {
+  list_id: number
+  total_cost_irr: number
+  total_cost_usd: number
+  currency: string
+  exchange_rate: number
+  calculated_at: string
+  items: Array<{
+    part_code: string
+    description: string
+    quantity: number
+    unit_price_irr: number
+    unit_price_usd: number
+    total_price_irr: number
+    total_price_usd: number
+    price_source: string
+  }>
+}
+
+interface PriceHistory {
+  mesc_code: string
+  description: string
+  history: Array<{
+    date: string
+    date_shamsi: string
+    price: number
+    quantity: number
+    transaction_type: string
+    exchange_rate: number
+  }>
+}
+
+interface PartSearchResultProps {
+  part: any
+  onAddPart: (part: any, quantity: number) => void
+}
+
+const PartSearchResult: React.FC<PartSearchResultProps> = ({ part, onAddPart }) => {
+  const [quantity, setQuantity] = useState(1)
+
+  const handleAddPart = () => {
+    onAddPart(part, quantity)
+  }
+
+  const incrementQuantity = () => {
+    setQuantity(prev => prev + 1)
+  }
+
+  const decrementQuantity = () => {
+    setQuantity(prev => Math.max(1, prev - 1))
+  }
+
+  return (
+    <div className="px-3 py-2 hover:bg-gray-50 border-b border-gray-100">
+      <div className="flex items-center justify-between">
+        <div className="flex-1 cursor-pointer" onClick={handleAddPart}>
+          <div className="font-medium text-gray-900">{part.mesc_code}</div>
+          <div className="text-sm text-gray-600">{part.description}</div>
+        </div>
+        <div className="flex items-center space-x-2 ml-4">
+          <div className="flex items-center border border-gray-300 rounded">
+            <button
+              onClick={decrementQuantity}
+              className="px-2 py-1 text-gray-600 hover:bg-gray-100 focus:outline-none"
+            >
+              -
+            </button>
+            <input
+              type="number"
+              min="1"
+              value={quantity}
+              onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+              className="w-12 text-center border-x border-gray-300 py-1 text-sm"
+            />
+            <button
+              onClick={incrementQuantity}
+              className="px-2 py-1 text-gray-600 hover:bg-gray-100 focus:outline-none"
+            >
+              +
+            </button>
+          </div>
+          <button
+            onClick={handleAddPart}
+            className="px-3 py-1 bg-indigo-600 text-white text-sm rounded hover:bg-indigo-700 focus:outline-none"
+          >
+            Add
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+interface ListItemProps {
+  item: EstimationItem
+  onUpdateQuantity: (itemId: number, quantity: number) => void
+  onSelectItem: (item: EstimationItem) => void
+  isSelected: boolean
+}
+
+const ListItem: React.FC<ListItemProps> = ({ item, onUpdateQuantity, onSelectItem, isSelected }) => {
+  const [quantity, setQuantity] = useState(item.quantity)
+
+  const incrementQuantity = () => {
+    const newQuantity = quantity + 1
+    setQuantity(newQuantity)
+    onUpdateQuantity(item.id, newQuantity)
+  }
+
+  const decrementQuantity = () => {
+    const newQuantity = Math.max(1, quantity - 1)
+    setQuantity(newQuantity)
+    onUpdateQuantity(item.id, newQuantity)
+  }
+
+  const handleQuantityChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newQuantity = Math.max(1, parseInt(e.target.value) || 1)
+    setQuantity(newQuantity)
+    onUpdateQuantity(item.id, newQuantity)
+  }
+
+  return (
+    <div 
+      key={item.id} 
+      className={`px-4 py-3 cursor-pointer transition-colors ${
+        isSelected ? 'bg-blue-50 border-l-4 border-l-blue-500' : 'hover:bg-gray-50'
+      }`}
+      onClick={() => onSelectItem(item)}
+    >
+      <div className="grid grid-cols-12 gap-4 text-sm">
+        <div className="col-span-4 font-medium text-gray-900">
+          {item.mesc_code}
+        </div>
+        <div className="col-span-6 text-gray-600">
+          {item.description}
+        </div>
+        <div className="col-span-2">
+          <div className="flex items-center border border-gray-300 rounded w-24" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={decrementQuantity}
+              className="px-2 py-1 text-gray-600 hover:bg-gray-100 focus:outline-none"
+            >
+              -
+            </button>
+            <input
+              type="number"
+              min="1"
+              value={quantity}
+              onChange={handleQuantityChange}
+              className="w-12 text-center border-x border-gray-300 py-1 text-sm"
+            />
+            <button
+              onClick={incrementQuantity}
+              className="px-2 py-1 text-gray-600 hover:bg-gray-100 focus:outline-none"
+            >
+              +
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+interface PriceHistoryChartProps {
+  priceHistory: PriceHistory | null
+  loading: boolean
+  parseDate: (dateStr: string) => Date
+}
+
+const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loading, parseDate }) => {
+  const chartRef = useRef<ChartJS<'line'>>(null)
+  
+  // Assume conversion rate (adjust as needed)
+  const rialToDollarRate = 50000 // 1 USD = 50,000 IRR
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+          <div className="text-sm text-gray-500 mt-2">Loading price history...</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!priceHistory || !priceHistory.history || priceHistory.history.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center text-gray-500">
+          <div className="text-lg font-medium mb-2">No Price Data</div>
+          <div className="text-sm">No historical price data available for this part.</div>
+        </div>
+      </div>
+    )
+  }
+
+  const chartData = {
+    labels: priceHistory.history.map(item => 
+      parseDate(item.date).toLocaleDateString('en-US', { 
+        month: 'short', 
+        day: 'numeric',
+        year: 'numeric'
+      })
+    ),
+    datasets: [
+      {
+        label: 'Price (IRR)',
+        data: priceHistory.history.map(item => item.price),
+        borderColor: 'rgb(79, 70, 229)',
+        backgroundColor: 'rgba(79, 70, 229, 0.1)',
+        borderWidth: 2,
+        fill: false,
+        tension: 0.4,
+        yAxisID: 'y',
+      },
+      {
+        label: 'Price (USD)',
+        data: priceHistory.history.map(item => item.price / item.exchange_rate),
+        borderColor: 'rgb(16, 185, 129)',
+        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+        borderWidth: 2,
+        fill: false,
+        tension: 0.4,
+        yAxisID: 'y1',
+      },
+    ],
+  }
+
+  const options = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'top' as const,
+      },
+      title: {
+        display: true,
+        text: 'Price History',
+      },
+      tooltip: {
+        callbacks: {
+          title: function(context: any) {
+            const index = context[0].dataIndex
+            const item = priceHistory.history[index]
+            return [
+              `Gregorian: ${parseDate(item.date).toLocaleDateString('en-US')}`,
+              `Shamsi: ${item.date_shamsi}`
+            ]
+          },
+          label: function(context: any) {
+            let label = context.dataset.label || ''
+            if (label) {
+              label += ': '
+            }
+            if (context.dataset.label === 'Price (IRR)') {
+              label += context.parsed.y.toLocaleString('en-US') + ' IRR'
+            } else {
+              label += '$' + context.parsed.y.toFixed(2)
+            }
+            return label
+          }
+        }
+      }
+    },
+    scales: {
+      y: {
+        type: 'linear' as const,
+        display: true,
+        position: 'left' as const,
+        beginAtZero: false,
+        title: {
+          display: true,
+          text: 'Price (IRR)',
+        },
+        grid: {
+          drawOnChartArea: true,
+        },
+      },
+      y1: {
+        type: 'linear' as const,
+        display: true,
+        position: 'right' as const,
+        beginAtZero: false,
+        title: {
+          display: true,
+          text: 'Price (USD)',
+        },
+        grid: {
+          drawOnChartArea: false,
+        },
+      },
+      x: {
+        title: {
+          display: true,
+          text: 'Date',
+        },
+      },
+    },
+  }
+
+  return (
+    <div className="h-64">
+      <Line ref={chartRef} data={chartData} options={options} />
+    </div>
+  )
+}
+
+const Estimation: React.FC = () => {
+  const { user } = useAuth()
+  const [lists, setLists] = useState<EstimationList[]>([])
+  const [selectedList, setSelectedList] = useState<EstimationList | null>(null)
+  const [listItems, setListItems] = useState<EstimationItem[]>([])
+  const [calculationResult, setCalculationResult] = useState<EstimationResult | null>(null)
+  const [newListName, setNewListName] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<any[]>([])
+  const [loading, setLoading] = useState(false)
+  const [listsLoading, setListsLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selectedItem, setSelectedItem] = useState<EstimationItem | null>(null)
+  const [priceHistory, setPriceHistory] = useState<PriceHistory | null>(null)
+  const [historyLoading, setHistoryLoading] = useState(false)
+
+  // Function to parse YYYY-MM-DD format dates (standard ISO format)
+  const parseDate = (dateStr: string) => {
+    try {
+      // Direct parsing for YYYY-MM-DD format
+      const date = new Date(dateStr)
+      
+      // Validate
+      if (isNaN(date.getTime())) {
+        console.warn('Invalid date:', dateStr)
+        return new Date() // Fallback
+      }
+      
+      return date
+    } catch (error) {
+      console.error('Date parsing error:', dateStr, error)
+      return new Date() // Fallback
+    }
+  }
+
+  const loadLists = useCallback(async () => {
+    setListsLoading(true)
+    try {
+      const response = await api.get('/estimations')
+      setLists(response.data || [])
+    } catch (err: any) {
+      setError('Failed to load estimation lists')
+      setLists([])
+    } finally {
+      setListsLoading(false)
+    }
+  }, [])
+
+  // Load estimation lists when user is authenticated
+  useEffect(() => {
+    if (user) {
+      loadLists()
+    }
+  }, [user, loadLists])
+
+  const createList = async () => {
+    if (!newListName.trim()) return
+
+    try {
+      const response = await api.post('/estimations', { name: newListName })
+      setLists([response.data, ...lists])
+      setNewListName('')
+      setSelectedList(response.data)
+      loadListItems(response.data.id)
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to create list')
+    }
+  }
+
+  const loadListItems = async (listId: number) => {
+    try {
+      const response = await api.get(`/estimations/${listId}`)
+      setListItems(response.data.items || [])
+    } catch (err: any) {
+      setError('Failed to load list items')
+      setListItems([])
+    }
+  }
+
+  const searchParts = async (query: string) => {
+    if (!query.trim()) {
+      setSearchResults([])
+      return
+    }
+
+    try {
+      const response = await api.get(`/parts/search?q=${encodeURIComponent(query)}`)
+      setSearchResults(response.data || [])
+    } catch (err: any) {
+      setError('Search failed')
+      setSearchResults([])
+    }
+  }
+
+  const addPartToList = async (part: any, quantity: number = 1) => {
+    if (!selectedList) return
+
+    try {
+      const item = {
+        mesc_code: part.mesc_code,
+        quantity: quantity,
+        unit_price: 0,
+        notes: ''
+      }
+
+      await api.post(`/estimations/${selectedList.id}/items`, item)
+      loadListItems(selectedList.id)
+      setSearchQuery('')
+      setSearchResults([])
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to add part')
+    }
+  }
+
+  const updateItemQuantity = async (itemId: number, newQuantity: number) => {
+    try {
+      console.log('Updating item', itemId, 'to quantity', newQuantity)
+      const response = await api.put(`/estimations/items/${itemId}`, { quantity: newQuantity })
+      console.log('Update response:', response.data)
+      // Reload the list to get updated data
+      loadListItems(selectedList!.id)
+    } catch (err: any) {
+      console.error('Update error:', err)
+      setError(err.response?.data?.error || 'Failed to update quantity')
+    }
+  }
+
+  const loadPriceHistory = async (item: EstimationItem) => {
+    setSelectedItem(item)
+    setHistoryLoading(true)
+    try {
+      const response = await api.get(`/parts/${item.mesc_code}/price-history`)
+      console.log('Price history response:', response.data)
+      if (response.data && response.data.history) {
+        console.log('Sample dates from API:', response.data.history.slice(0, 3).map((h: any) => h.date))
+      }
+      setPriceHistory(response.data)
+    } catch (err: any) {
+      console.error('Failed to load price history:', err)
+      setPriceHistory(null)
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  const calculateEstimation = async () => {
+    if (!selectedList) return
+
+    setLoading(true)
+    try {
+      const response = await api.post(`/estimations/${selectedList.id}/calculate`)
+      setCalculationResult(response.data)
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Calculation failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      searchParts(searchQuery)
+    }, 300)
+
+    return () => clearTimeout(timeoutId)
+  }, [searchQuery])
+
+  return (
+    <div className="flex h-[calc(100vh-8rem)] gap-6 w-full max-w-none">
+      {/* Left Panel - Lists Management */}
+      <div className="w-80 bg-white shadow rounded-lg p-6 overflow-y-auto">
+        <h2 className="text-xl font-bold text-gray-900 mb-4">Estimation Lists</h2>
+
+        {error && (
+          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
+            {error}
+          </div>
+        )}
+
+        {/* Create New List */}
+        <div className="mb-6">
+          <h3 className="text-lg font-medium text-gray-900 mb-3">Create New List</h3>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="List name..."
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+              value={newListName}
+              onChange={(e) => setNewListName(e.target.value)}
+            />
+            <button
+              onClick={createList}
+              className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+            >
+              Create
+            </button>
+          </div>
+        </div>
+
+        {/* History Lists */}
+        <div className="mb-6">
+          <h3 className="text-lg font-medium text-gray-900 mb-3">Your Lists</h3>
+          {listsLoading ? (
+            <div className="text-center py-4">
+              <div className="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-indigo-600"></div>
+              <div className="text-sm text-gray-500 mt-2">Loading lists...</div>
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {lists && lists.length > 0 ? (
+                lists.map((list) => (
+                  <div
+                    key={list.id}
+                    className={`border rounded-lg p-3 cursor-pointer transition-colors ${
+                      selectedList?.id === list.id
+                        ? 'border-indigo-500 bg-indigo-50'
+                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                    }`}
+                    onClick={() => {
+                      setSelectedList(list)
+                      loadListItems(list.id)
+                      setCalculationResult(null)
+                    }}
+                  >
+                    <div className="font-medium text-gray-900 text-sm">{list.name}</div>
+                    <div className="text-xs text-gray-500 mt-1">
+                      {new Date(list.created_at).toLocaleDateString()}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="text-center py-4 text-gray-500 text-sm">
+                  No lists found. Create your first list.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Center Panel - Current List & Results */}
+      <div className="flex-1 space-y-6 overflow-y-auto">
+        {selectedList ? (
+          <div>
+            {/* Current List Header */}
+            <div className="bg-white shadow rounded-lg p-6">
+              <div className="flex justify-between items-center mb-4">
+                <h2 className="text-xl font-bold text-gray-900">
+                  Current List: {selectedList.name}
+                </h2>
+                {listItems && listItems.length > 0 && (
+                  <button
+                    onClick={calculateEstimation}
+                    disabled={loading}
+                    className="px-6 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 disabled:opacity-50 text-sm"
+                  >
+                    {loading ? 'Calculating...' : 'Calculate Estimation'}
+                  </button>
+                )}
+              </div>
+
+              {/* Add Parts */}
+              <div className="mb-6">
+                <h3 className="text-lg font-medium text-gray-900 mb-3">Add Parts</h3>
+                <input
+                  type="text"
+                  placeholder="Search by MESC code or description..."
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+
+                {searchResults && searchResults.length > 0 && (
+                  <div className="mt-2 border border-gray-200 rounded-md max-h-60 overflow-y-auto">
+                    {searchResults.map((part) => (
+                      <PartSearchResult 
+                        key={part.mesc_code} 
+                        part={part} 
+                        onAddPart={addPartToList}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* List Items */}
+              {listItems && listItems.length > 0 && (
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900 mb-3">List Items</h3>
+                  <div className="border border-gray-200 rounded-md">
+                    <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
+                      <div className="grid grid-cols-12 gap-4 text-sm font-medium text-gray-700">
+                        <div className="col-span-4">MESC Code</div>
+                        <div className="col-span-6">Description</div>
+                        <div className="col-span-2">Quantity</div>
+                      </div>
+                    </div>
+                    <div className="divide-y divide-gray-200">
+                      {listItems && listItems.map((item) => (
+                        <ListItem 
+                          key={item.id} 
+                          item={item} 
+                          onUpdateQuantity={updateItemQuantity}
+                          onSelectItem={loadPriceHistory}
+                          isSelected={selectedItem?.id === item.id}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Calculation Results */}
+            {calculationResult && (
+              <div className="bg-white shadow rounded-lg">
+                <div className="px-4 py-5 sm:p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Estimation Results</h3>
+                  
+                  <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
+                    <div className="text-2xl font-bold text-green-900 mb-2">
+                      Total Cost: ${calculationResult.total_cost_usd.toFixed(2)} USD
+                    </div>
+                    <div className="text-lg font-semibold text-green-800 mb-2">
+                      {calculationResult.total_cost_irr.toLocaleString()} IRR
+                    </div>
+                    <div className="text-sm text-green-700">
+                      Exchange Rate: 1 USD = {calculationResult.exchange_rate.toLocaleString()} IRR
+                    </div>
+                    <div className="text-sm text-green-600">
+                      Calculated: {new Date(calculationResult.calculated_at).toLocaleString()}
+                    </div>
+                  </div>
+
+                  <div className="border border-gray-200 rounded-md">
+                    <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
+                      <div className="grid grid-cols-12 gap-4 text-sm font-medium text-gray-700">
+                        <div className="col-span-2">Part Code</div>
+                        <div className="col-span-3">Description</div>
+                        <div className="col-span-1">Qty</div>
+                        <div className="col-span-3">Unit Price</div>
+                        <div className="col-span-3">Total</div>
+                      </div>
+                    </div>
+                    <div className="divide-y divide-gray-200">
+                      {calculationResult.items && calculationResult.items.map((item, index) => (
+                        <div key={index} className="px-4 py-3">
+                          <div className="grid grid-cols-12 gap-4 text-sm">
+                            <div className="col-span-2 font-medium text-gray-900">
+                              {item.part_code}
+                            </div>
+                            <div className="col-span-3 text-gray-600">
+                              {item.description}
+                            </div>
+                            <div className="col-span-1 text-gray-900">
+                              {item.quantity}
+                            </div>
+                            <div className="col-span-3">
+                              <div className="text-gray-900">
+                                ${item.unit_price_usd.toFixed(2)} USD
+                              </div>
+                              <div className="text-xs text-gray-500">
+                                {item.unit_price_irr.toLocaleString()} IRR
+                              </div>
+                            </div>
+                            <div className="col-span-3">
+                              <div className="font-medium text-gray-900">
+                                ${item.total_price_usd.toFixed(2)} USD
+                              </div>
+                              <div className="text-xs text-gray-500">
+                                {item.total_price_irr.toLocaleString()} IRR
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="bg-white shadow rounded-lg p-8 text-center">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">No List Selected</h3>
+            <p className="text-gray-500">
+              Select a list from the left panel or create a new one to start estimating costs.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Right Panel - Price History */}
+      <div className="w-96 bg-white shadow rounded-lg p-6 overflow-y-auto">
+        <h2 className="text-xl font-bold text-gray-900 mb-4">Price History</h2>
+        
+        {selectedItem ? (
+          <div>
+            <div className="mb-4 p-4 bg-blue-50 rounded-lg">
+              <div className="font-medium text-gray-900 text-lg">{selectedItem.mesc_code}</div>
+              <div className="text-sm text-gray-600 mt-1">{selectedItem.description}</div>
+              <div className="text-sm text-gray-500 mt-2">
+                Current Quantity: <span className="font-medium">{selectedItem.quantity}</span>
+              </div>
+            </div>
+            
+            {priceHistory && priceHistory.history && priceHistory.history.length > 0 && (
+              <div className="mb-2">
+                <div className="text-xs text-gray-500 text-center">
+                  Latest exchange rate: 1 USD = {priceHistory.history[priceHistory.history.length - 1].exchange_rate.toLocaleString()} IRR
+                </div>
+              </div>
+            )}
+            <PriceHistoryChart 
+              priceHistory={priceHistory} 
+              loading={historyLoading}
+              parseDate={parseDate}
+            />
+            
+            {priceHistory && priceHistory.history && priceHistory.history.length > 0 && (
+              <div className="mt-4">
+                <h3 className="text-lg font-medium text-gray-900 mb-3">Recent Transactions</h3>
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {priceHistory.history.slice(0, 5).map((transaction, index) => (
+                    <div key={index} className="border border-gray-200 rounded p-3">
+                      <div className="flex justify-between text-sm">
+                        <div className="text-left">
+                          <div className="font-medium text-gray-900 text-sm">
+                            {parseDate(transaction.date).toLocaleDateString('en-US', {
+                              year: 'numeric',
+                              month: 'short',
+                              day: 'numeric'
+                            })}
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            {transaction.date_shamsi}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-green-600 font-medium">
+                            {transaction.price.toLocaleString()} IRR
+                          </div>
+                          <div className="text-blue-600 text-xs">
+                            ${(transaction.price / transaction.exchange_rate).toFixed(2)} USD
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        Qty: {transaction.quantity} • {transaction.transaction_type}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-center h-64">
+            <div className="text-center text-gray-500">
+              <div className="text-lg font-medium mb-2">Select an Item</div>
+              <div className="text-sm">Click on any item in the list to view its price history.</div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default Estimation

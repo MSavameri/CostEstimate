@@ -1,0 +1,373 @@
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+func getEstimationListsHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetInt("userID")
+
+		rows, err := db.Query(`
+			SELECT id, user_id, name, created_at 
+			FROM estimation_lists 
+			WHERE user_id = ? 
+			ORDER BY created_at DESC
+		`, userID)
+		
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			return
+		}
+		defer rows.Close()
+
+		var lists []EstimationList
+		for rows.Next() {
+			var list EstimationList
+			if err := rows.Scan(&list.ID, &list.UserID, &list.Name, &list.CreatedAt); err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan list"})
+				return
+			}
+			lists = append(lists, list)
+		}
+
+		// Always return an array, even if empty
+		if lists == nil {
+			lists = []EstimationList{}
+		}
+
+		c.JSON(http.StatusOK, lists)
+	}
+}
+
+func createEstimationListHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetInt("userID")
+
+		var req struct {
+			Name string `json:"name" binding:"required"`
+		}
+
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		result, err := db.Exec("INSERT INTO estimation_lists (user_id, name) VALUES (?, ?)", userID, req.Name)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create list"})
+			return
+		}
+
+		listID, _ := result.LastInsertId()
+
+		var list EstimationList
+		err = db.QueryRow("SELECT id, user_id, name, created_at FROM estimation_lists WHERE id = ?", listID).
+			Scan(&list.ID, &list.UserID, &list.Name, &list.CreatedAt)
+		
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve list"})
+			return
+		}
+
+		c.JSON(http.StatusCreated, list)
+	}
+}
+
+func getEstimationListHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetInt("userID")
+		listIDStr := c.Param("id")
+		listID, err := strconv.Atoi(listIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid list ID"})
+			return
+		}
+
+		// Verify ownership
+		var list EstimationList
+		err = db.QueryRow(`
+			SELECT id, user_id, name, created_at 
+			FROM estimation_lists 
+			WHERE id = ? AND user_id = ?
+		`, listID, userID).
+			Scan(&list.ID, &list.UserID, &list.Name, &list.CreatedAt)
+		
+		if err == sql.ErrNoRows {
+			c.JSON(http.StatusNotFound, gin.H{"error": "List not found"})
+			return
+		} else if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			return
+		}
+
+		// Get items
+		rows, err := db.Query(`
+			SELECT ei.id, ei.list_id, ei.mesc_code, ei.quantity, ei.unit_price, ei.notes,
+			       p.description
+			FROM estimation_items ei
+			JOIN parts p ON ei.mesc_code = p.mesc_code
+			WHERE ei.list_id = ?
+			ORDER BY ei.id
+		`, listID)
+		
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get items"})
+			return
+		}
+		defer rows.Close()
+
+		type ItemWithDescription struct {
+			EstimationItem
+			Description string `json:"description"`
+		}
+
+		var items []ItemWithDescription
+		for rows.Next() {
+			var item ItemWithDescription
+			if err := rows.Scan(&item.ID, &item.ListID, &item.MescCode, &item.Quantity, 
+				&item.UnitPrice, &item.Notes, &item.Description); err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan item"})
+				return
+			}
+			items = append(items, item)
+		}
+
+		// Ensure items is always an array, even if empty
+		if items == nil {
+			items = []ItemWithDescription{}
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"list":  list,
+			"items": items,
+		})
+	}
+}
+
+func addEstimationItemHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetInt("userID")
+		listIDStr := c.Param("id")
+		listID, err := strconv.Atoi(listIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid list ID"})
+			return
+		}
+
+		// Verify ownership
+		var list EstimationList
+		err = db.QueryRow("SELECT id FROM estimation_lists WHERE id = ? AND user_id = ?", listID, userID).
+			Scan(&list.ID)
+		
+		if err == sql.ErrNoRows {
+			c.JSON(http.StatusNotFound, gin.H{"error": "List not found"})
+			return
+		} else if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			return
+		}
+
+		var item EstimationItem
+		if err := c.ShouldBindJSON(&item); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		// Verify part exists
+		var part Part
+		err = db.QueryRow("SELECT mesc_code FROM parts WHERE mesc_code = ?", item.MescCode).
+			Scan(&part.MescCode)
+		
+		if err == sql.ErrNoRows {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Part not found"})
+			return
+		} else if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			return
+		}
+
+		result, err := db.Exec(`
+			INSERT INTO estimation_items (list_id, mesc_code, quantity, unit_price, notes)
+			VALUES (?, ?, ?, ?, ?)
+		`, listID, item.MescCode, item.Quantity, item.UnitPrice, item.Notes)
+		
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to add item"})
+			return
+		}
+
+		itemID, _ := result.LastInsertId()
+		item.ID = int(itemID)
+		item.ListID = listID
+
+		c.JSON(http.StatusCreated, item)
+	}
+}
+
+func updateEstimationItemHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetInt("userID")
+		itemIDStr := c.Param("itemId")
+		itemID, err := strconv.Atoi(itemIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid item ID"})
+			return
+		}
+
+		var req struct {
+			Quantity int `json:"quantity" binding:"required"`
+		}
+
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fmt.Printf("JSON binding error: %v\n", err)
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		// Verify ownership through list
+		var listID int
+		err = db.QueryRow(`
+			SELECT el.id 
+			FROM estimation_lists el
+			JOIN estimation_items ei ON el.id = ei.list_id
+			WHERE ei.id = ? AND el.user_id = ?
+		`, itemID, userID).Scan(&listID)
+		
+		if err == sql.ErrNoRows {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Item not found"})
+			return
+		} else if err != nil {
+			fmt.Printf("Database error in ownership check: %v\n", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			return
+		}
+
+		_, err = db.Exec(`
+			UPDATE estimation_items 
+			SET quantity = ?
+			WHERE id = ?
+		`, req.Quantity, itemID)
+		
+		if err != nil {
+			fmt.Printf("Database error in update: %v\n", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update item"})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "Item updated successfully"})
+	}
+}
+
+func calculateEstimationHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetInt("userID")
+		listIDStr := c.Param("id")
+		listID, err := strconv.Atoi(listIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid list ID"})
+			return
+		}
+
+		// Verify ownership
+		var list EstimationList
+		err = db.QueryRow("SELECT id FROM estimation_lists WHERE id = ? AND user_id = ?", listID, userID).
+			Scan(&list.ID)
+		
+		if err == sql.ErrNoRows {
+			c.JSON(http.StatusNotFound, gin.H{"error": "List not found"})
+			return
+		} else if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			return
+		}
+
+		// Get items
+		rows, err := db.Query(`
+			SELECT ei.mesc_code, ei.quantity, ei.unit_price, p.description
+			FROM estimation_items ei
+			JOIN parts p ON ei.mesc_code = p.mesc_code
+			WHERE ei.list_id = ?
+		`, listID)
+		
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get items"})
+			return
+		}
+		defer rows.Close()
+
+		// Get current exchange rate
+		var exchangeRate float64
+		err = db.QueryRow(`
+			SELECT price_avg 
+			FROM exchange_rates 
+			ORDER BY date_gregorian DESC 
+			LIMIT 1
+		`).Scan(&exchangeRate)
+		
+		if err != nil {
+			exchangeRate = 50000 // Fallback rate if no exchange rates exist
+		}
+
+		var result EstimationResult
+		result.CalculatedAt = time.Now()
+		result.Currency = "USD"
+		result.ExchangeRate = exchangeRate
+
+		var totalCostIRR float64
+		var totalCostUSD float64
+		
+		for rows.Next() {
+			var item EstimationItemResult
+			var quantity, unitPriceIRR float64
+			
+			if err := rows.Scan(&item.PartCode, &quantity, &unitPriceIRR, &item.Description); err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan item"})
+				return
+			}
+
+			item.Quantity = quantity
+			
+			// If unit price is not provided, get latest price from transactions
+			if unitPriceIRR == 0 {
+				err = db.QueryRow(`
+					SELECT net_price 
+					FROM inventory_transactions 
+					WHERE mesc_code = ? AND net_price IS NOT NULL
+					ORDER BY issue_date DESC 
+					LIMIT 1
+				`, item.PartCode).Scan(&unitPriceIRR)
+				
+				if err == nil {
+					item.PriceSource = "Latest transaction"
+				} else {
+					item.PriceSource = "No price data"
+				}
+			} else {
+				item.PriceSource = "Manual entry"
+			}
+
+			// Calculate both IRR and USD prices
+			item.UnitPriceIRR = unitPriceIRR
+			item.UnitPriceUSD = unitPriceIRR / exchangeRate
+			item.TotalPriceIRR = unitPriceIRR * quantity
+			item.TotalPriceUSD = (unitPriceIRR * quantity) / exchangeRate
+			
+			totalCostIRR += item.TotalPriceIRR
+			totalCostUSD += item.TotalPriceUSD
+
+			result.Items = append(result.Items, item)
+		}
+
+		result.TotalCostIRR = totalCostIRR
+		result.TotalCostUSD = totalCostUSD
+
+		c.JSON(http.StatusOK, result)
+	}
+}

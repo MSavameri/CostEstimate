@@ -1,0 +1,73 @@
+import React from 'react'
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { AuthProvider, useAuth } from './services/auth'
+import Layout from './components/common/Layout'
+import Login from './components/auth/Login'
+import Register from './components/auth/Register'
+import Dashboard from './pages/Dashboard'
+import Estimation from './pages/Estimation'
+import Parts from './pages/Parts'
+import ExchangeRates from './pages/ExchangeRates'
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth()
+  
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-screen">
+        <div className="text-lg">Loading...</div>
+      </div>
+    )
+  }
+  
+  return user ? <>{children}</> : <Navigate to="/login" />
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/" element={
+        <ProtectedRoute>
+          <Layout>
+            <Dashboard />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      <Route path="/estimation" element={
+        <ProtectedRoute>
+          <Layout>
+            <Estimation />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      <Route path="/parts" element={
+        <ProtectedRoute>
+          <Layout>
+            <Parts />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      <Route path="/exchange-rates" element={
+        <ProtectedRoute>
+          <Layout>
+            <ExchangeRates />
+          </Layout>
+        </ProtectedRoute>
+      } />
+    </Routes>
+  )
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <Router>
+        <AppRoutes />
+      </Router>
+    </AuthProvider>
+  )
+}
+
+export default App
