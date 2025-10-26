@@ -371,3 +371,63 @@ func calculateEstimationHandler(db *sql.DB) gin.HandlerFunc {
 		c.JSON(http.StatusOK, result)
 	}
 }
+
+func deleteEstimationListHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetInt("userID")
+		listIDStr := c.Param("id")
+		listID, err := strconv.Atoi(listIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid list ID"})
+			return
+		}
+
+		// Verify ownership
+		var list EstimationList
+		err = db.QueryRow("SELECT id FROM estimation_lists WHERE id = ? AND user_id = ?", listID, userID).
+			Scan(&list.ID)
+		
+		if err == sql.ErrNoRows {
+			c.JSON(http.StatusNotFound, gin.H{"error": "List not found"})
+			return
+		} else if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			return
+		}
+
+		// Start transaction
+		tx, err := db.Begin()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to start transaction"})
+			return
+		}
+		defer func() {
+			if err != nil {
+				tx.Rollback()
+			}
+		}()
+
+		// Delete estimation items first (foreign key constraint)
+		_, err = tx.Exec("DELETE FROM estimation_items WHERE list_id = ?", listID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete list items"})
+			return
+		}
+
+		// Delete the estimation list
+		_, err = tx.Exec("DELETE FROM estimation_lists WHERE id = ? AND user_id = ?", listID, userID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete list"})
+			return
+		}
+
+		// Commit transaction
+		err = tx.Commit()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to commit transaction"})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "List deleted successfully"})
+	}
+}

@@ -40,7 +40,9 @@ const ExchangeRates: React.FC = () => {
   const [chartData, setChartData] = useState<RatePoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [dateFilter, setDateFilter] = useState<string>('7d');
+  const [dateFilter, setDateFilter] = useState<string>(() => {
+    return localStorage.getItem('exchangeRateFilter') || '7d';
+  });
   const [activeTab, setActiveTab] = useState<'view' | 'add' | 'update'>('view');
   
   // Form states
@@ -130,6 +132,11 @@ const ExchangeRates: React.FC = () => {
   useEffect(() => {
     fetchExchangeRates();
     fetchChartData();
+  }, [dateFilter]);
+
+  // Save date filter to localStorage when it changes
+  useEffect(() => {
+    localStorage.setItem('exchangeRateFilter', dateFilter);
   }, [dateFilter]);
 
   const fetchExchangeRates = async () => {

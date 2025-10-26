@@ -35,6 +35,7 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		protected.GET("/estimations", getEstimationListsHandler(db))
 		protected.POST("/estimations", createEstimationListHandler(db))
 		protected.GET("/estimations/:id", getEstimationListHandler(db))
+		protected.DELETE("/estimations/:id", deleteEstimationListHandler(db))
 		
 		// Estimation items
 		protected.POST("/estimations/:id/items", addEstimationItemHandler(db))
