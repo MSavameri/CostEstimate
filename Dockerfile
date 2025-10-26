@@ -8,8 +8,8 @@ WORKDIR /app/frontend
 # Copy frontend package files
 COPY frontend/package*.json ./
 
-# Install dependencies
-RUN npm ci --only=production
+# Install dependencies (including dev dependencies for build)
+RUN npm ci
 
 # Copy frontend source code
 COPY frontend/ ./
@@ -22,8 +22,8 @@ FROM golang:1.21-alpine AS backend-builder
 
 WORKDIR /app
 
-# Install git (needed for go modules)
-RUN apk add --no-cache git
+# Install git and build tools (needed for CGO and go modules)
+RUN apk add --no-cache git gcc musl-dev
 
 # Copy go mod files
 COPY go.mod go.sum ./
@@ -34,8 +34,8 @@ RUN go mod download
 # Copy source code
 COPY *.go ./
 
-# Build the application
-RUN CGO_ENABLED=1 GOOS=linux go build -a -installsuffix cgo -o costestimate .
+# Build the application with CGO enabled for sqlite3
+RUN CGO_ENABLED=1 GOOS=linux go build -o costestimate .
 
 # Stage 3: Final runtime image
 FROM alpine:latest
@@ -52,11 +52,10 @@ WORKDIR /app
 COPY --from=backend-builder /app/costestimate .
 
 # Copy static files from frontend-builder
-COPY --from=frontend-builder /app/frontend/static ./static
+COPY --from=frontend-builder /app/static ./static
 
-# Copy database schema and migration files if they exist
-COPY *.sql ./ 2>/dev/null || true
-COPY *.db ./ 2>/dev/null || true
+# Copy database file
+COPY purchase_data.db ./
 
 # Create non-root user for security
 RUN addgroup -g 1001 -S appgroup && \
