@@ -85,15 +85,27 @@ func registerHandler(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 
-		// Check if user already exists
+		// Check if username already exists
 		var existingUser User
-		err := db.QueryRow("SELECT id FROM users WHERE username = ? OR email = ?", req.Username, req.Email).Scan(&existingUser.ID)
+		err := db.QueryRow("SELECT id FROM users WHERE username = ?", req.Username).Scan(&existingUser.ID)
 		if err == nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "Username or email already exists"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Username already exists"})
 			return
 		} else if err != sql.ErrNoRows {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
 			return
+		}
+
+		// Check if email already exists (only if email is provided)
+		if req.Email != "" {
+			err = db.QueryRow("SELECT id FROM users WHERE email = ?", req.Email).Scan(&existingUser.ID)
+			if err == nil {
+				c.JSON(http.StatusConflict, gin.H{"error": "Email already exists"})
+				return
+			} else if err != sql.ErrNoRows {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+				return
+			}
 		}
 
 		// Hash password

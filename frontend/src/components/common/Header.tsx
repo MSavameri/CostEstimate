@@ -11,6 +11,7 @@ const Header: React.FC = () => {
     { name: 'Estimation', href: '/estimation', current: location.pathname === '/estimation' },
     { name: 'Parts', href: '/parts', current: location.pathname === '/parts' },
     { name: 'Exchange Rates', href: '/exchange-rates', current: location.pathname === '/exchange-rates' },
+    ...(user?.role === 'admin' ? [{ name: 'Admin Panel', href: '/admin', current: location.pathname === '/admin' }] : []),
   ]
 
   return (

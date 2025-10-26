@@ -50,6 +50,19 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		protected.DELETE("/exchange-rates/:id", deleteExchangeRateHandler(db))
 	}
 
+	// Admin routes (admin only)
+	admin := r.Group("/api/admin")
+	admin.Use(authMiddleware())
+	admin.Use(adminMiddleware(db))
+	{
+		// User management
+		admin.GET("/users", getUsersHandler(db))
+		admin.GET("/users/:id", getUserHandler(db))
+		admin.POST("/users", createUserHandler(db))
+		admin.PUT("/users/:id", updateUserHandler(db))
+		admin.DELETE("/users/:id", deleteUserHandler(db))
+	}
+
 	// Health check
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{"status": "ok"})

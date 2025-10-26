@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard'
 import Estimation from './pages/Estimation'
 import Parts from './pages/Parts'
 import ExchangeRates from './pages/ExchangeRates'
+import Admin from './pages/Admin'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -21,6 +22,35 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
   
   return user ? <>{children}</> : <Navigate to="/login" />
+}
+
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth()
+  
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-screen">
+        <div className="text-lg">Loading...</div>
+      </div>
+    )
+  }
+  
+  if (!user) {
+    return <Navigate to="/login" />
+  }
+  
+  if (user.role !== 'admin') {
+    return (
+      <div className="flex justify-center items-center min-h-screen">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold text-red-600 mb-4">Access Denied</h1>
+          <p className="text-gray-600">You don't have permission to access the admin panel.</p>
+        </div>
+      </div>
+    )
+  }
+  
+  return <>{children}</>
 }
 
 function AppRoutes() {
@@ -55,6 +85,13 @@ function AppRoutes() {
             <ExchangeRates />
           </Layout>
         </ProtectedRoute>
+      } />
+      <Route path="/admin" element={
+        <AdminRoute>
+          <Layout>
+            <Admin />
+          </Layout>
+        </AdminRoute>
       } />
     </Routes>
   )
