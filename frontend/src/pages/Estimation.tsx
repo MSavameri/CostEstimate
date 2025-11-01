@@ -259,11 +259,7 @@ const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loa
 
   const chartData = {
     labels: priceHistory.history.map(item => 
-      parseDate(item.date).toLocaleDateString('en-US', { 
-        month: 'short', 
-        day: 'numeric',
-        year: 'numeric'
-      })
+      item.purchase_date_shamsi || item.date_shamsi
     ),
     datasets: [
       {
@@ -311,10 +307,10 @@ const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loa
             const item = priceHistory.history[index]
             const titles = [
               `Gregorian: ${parseDate(item.date).toLocaleDateString('en-US')}`,
-              `Request Date: ${item.date_shamsi}`
+              `Purchase Date: ${item.purchase_date_shamsi || item.date_shamsi}`
             ]
             if (item.purchase_date_shamsi && item.purchase_date_shamsi !== item.date_shamsi) {
-              titles.push(`Purchase Date: ${item.purchase_date_shamsi}`)
+              titles.push(`Request Date: ${item.date_shamsi}`)
             }
             return titles
           },
@@ -886,23 +882,16 @@ const Estimation: React.FC = () => {
               <div className="mt-4">
                 <h3 className="text-lg font-medium text-gray-900 mb-3">Recent Transactions</h3>
                 <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {priceHistory.history.slice(0, 5).map((transaction, index) => (
+                  {priceHistory.history.filter(t => t.transaction_type === 'Purchase').slice(0, 5).map((transaction, index) => (
                     <div key={index} className="border border-gray-200 rounded p-3">
                       <div className="flex justify-between text-sm">
                         <div className="text-left">
                           <div className="font-medium text-gray-900 text-sm">
-                            {parseDate(transaction.date).toLocaleDateString('en-US', {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric'
-                            })}
-                          </div>
-                          <div className="text-xs text-gray-500">
-                            Request: {transaction.date_shamsi}
+                            {transaction.purchase_date_shamsi || transaction.date_shamsi}
                           </div>
                           {transaction.purchase_date_shamsi && transaction.purchase_date_shamsi !== transaction.date_shamsi && (
-                            <div className="text-xs text-blue-500">
-                              Purchase: {transaction.purchase_date_shamsi}
+                            <div className="text-xs text-gray-500">
+                              Request: {transaction.date_shamsi}
                             </div>
                           )}
                         </div>
