@@ -225,9 +225,10 @@ interface PriceHistoryChartProps {
   priceHistory: PriceHistory | null
   loading: boolean
   parseDate: (dateStr: string) => Date
+  fullSize?: boolean
 }
 
-const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loading, parseDate }) => {
+const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loading, parseDate, fullSize = false }) => {
   const chartRef = useRef<ChartJS<'line'>>(null)
   
   // Assume conversion rate (adjust as needed)
@@ -235,7 +236,7 @@ const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loa
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div className={`flex items-center justify-center ${fullSize ? 'h-full' : 'h-64'}`}>
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
           <div className="text-sm text-gray-500 mt-2">Loading price history...</div>
@@ -246,7 +247,7 @@ const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loa
 
   if (!priceHistory || !priceHistory.history || priceHistory.history.length === 0) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div className={`flex items-center justify-center ${fullSize ? 'h-full' : 'h-64'}`}>
         <div className="text-center text-gray-500">
           <div className="text-lg font-medium mb-2">No Price Data</div>
           <div className="text-sm">No historical price data available for this part.</div>
@@ -293,10 +294,14 @@ const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loa
     plugins: {
       legend: {
         position: 'top' as const,
+        text: fullSize ? 14 : 12,
       },
       title: {
         display: true,
-        text: 'Price History',
+        text: fullSize ? 'Price History - Full View' : 'Price History',
+        font: {
+          size: fullSize ? 18 : 14,
+        },
       },
       tooltip: {
         callbacks: {
@@ -332,6 +337,9 @@ const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loa
         title: {
           display: true,
           text: 'Price (IRR)',
+          font: {
+            size: fullSize ? 14 : 12,
+          },
         },
         grid: {
           drawOnChartArea: true,
@@ -345,6 +353,9 @@ const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loa
         title: {
           display: true,
           text: 'Price (USD)',
+          font: {
+            size: fullSize ? 14 : 12,
+          },
         },
         grid: {
           drawOnChartArea: false,
@@ -354,13 +365,16 @@ const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loa
         title: {
           display: true,
           text: 'Date',
+          font: {
+            size: fullSize ? 14 : 12,
+          },
         },
       },
     },
   }
 
   return (
-    <div className="h-64">
+    <div className={`${fullSize ? 'h-full w-full' : 'h-64'}`}>
       <Line ref={chartRef} data={chartData} options={options} />
     </div>
   )
@@ -381,6 +395,7 @@ const Estimation: React.FC = () => {
   const [selectedItem, setSelectedItem] = useState<EstimationItem | null>(null)
   const [priceHistory, setPriceHistory] = useState<PriceHistory | null>(null)
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [showChartModal, setShowChartModal] = useState(false)
 
   // Function to parse YYYY-MM-DD format dates (standard ISO format)
   const parseDate = (dateStr: string) => {
@@ -824,7 +839,20 @@ const Estimation: React.FC = () => {
 
       {/* Right Panel - Price History */}
       <div className="w-96 bg-white shadow rounded-lg p-6 overflow-y-auto">
-        <h2 className="text-xl font-bold text-gray-900 mb-4">Price History</h2>
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-xl font-bold text-gray-900">Price History</h2>
+          {priceHistory && priceHistory.history && priceHistory.history.length > 0 && (
+            <button
+              onClick={() => setShowChartModal(true)}
+              className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
+              title="Open full chart"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0a2 2 0 002 2h2a2 2 0 002-2m-6 0a2 2 0 00-2-2h2a2 2 0 00-2 2v10m-6 0a2 2 0 00-2-2h2a2 2 0 00-2 2v10" />
+              </svg>
+            </button>
+          )}
+        </div>
         
         {selectedItem ? (
           <div>
@@ -895,6 +923,46 @@ const Estimation: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Chart Modal */}
+      {showChartModal && priceHistory && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
+          <div className="bg-white w-full h-full max-w-none max-h-none m-0 rounded-none">
+            <div className="h-full flex flex-col">
+              {/* Modal Header */}
+              <div className="flex justify-between items-center p-6 border-b border-gray-200">
+                <div>
+                  <h2 className="text-2xl font-bold text-gray-900">Price History Chart</h2>
+                  <p className="text-gray-600 mt-1">
+                    {priceHistory.product_code} - {priceHistory.product_name}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setShowChartModal(false)}
+                  className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
+                  title="Close chart"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              
+              {/* Modal Body - Full Size Chart */}
+              <div className="flex-1 p-6">
+                <div className="w-full h-full">
+                  <PriceHistoryChart 
+                    priceHistory={priceHistory} 
+                    loading={false}
+                    parseDate={parseDate}
+                    fullSize={true}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
