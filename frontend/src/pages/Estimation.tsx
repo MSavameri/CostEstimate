@@ -34,8 +34,8 @@ interface EstimationList {
 
 interface EstimationItem {
   id: number
-  mesc_code: string
-  description: string
+  product_code: string
+  product_name: string
   quantity: number
   unit_price: number
   notes: string
@@ -61,8 +61,8 @@ interface EstimationResult {
 }
 
 interface PriceHistory {
-  mesc_code: string
-  description: string
+  product_code: string
+  product_name: string
   history: Array<{
     date: string
     date_shamsi: string
@@ -97,8 +97,8 @@ const PartSearchResult: React.FC<PartSearchResultProps> = ({ part, onAddPart }) 
     <div className="px-3 py-2 hover:bg-gray-50 border-b border-gray-100">
       <div className="flex items-center justify-between">
         <div className="flex-1 cursor-pointer" onClick={handleAddPart}>
-          <div className="font-medium text-gray-900">{part.mesc_code}</div>
-          <div className="text-sm text-gray-600">{part.description}</div>
+          <div className="font-medium text-gray-900">{part.product_code}</div>
+          <div className="text-sm text-gray-600">{part.product_name}</div>
         </div>
         <div className="flex items-center space-x-2 ml-4">
           <div className="flex items-center border border-gray-300 rounded">
@@ -138,10 +138,11 @@ interface ListItemProps {
   item: EstimationItem
   onUpdateQuantity: (itemId: number, quantity: number) => void
   onSelectItem: (item: EstimationItem) => void
+  onRemoveItem: (itemId: number) => void
   isSelected: boolean
 }
 
-const ListItem: React.FC<ListItemProps> = ({ item, onUpdateQuantity, onSelectItem, isSelected }) => {
+const ListItem: React.FC<ListItemProps> = ({ item, onUpdateQuantity, onSelectItem, onRemoveItem, isSelected }) => {
   const [quantity, setQuantity] = useState(item.quantity)
 
   const incrementQuantity = () => {
@@ -162,6 +163,12 @@ const ListItem: React.FC<ListItemProps> = ({ item, onUpdateQuantity, onSelectIte
     onUpdateQuantity(item.id, newQuantity)
   }
 
+  const handleRemoveItem = () => {
+    if (window.confirm('Are you sure you want to remove this item from the list?')) {
+      onRemoveItem(item.id)
+    }
+  }
+
   return (
     <div 
       key={item.id} 
@@ -171,13 +178,13 @@ const ListItem: React.FC<ListItemProps> = ({ item, onUpdateQuantity, onSelectIte
       onClick={() => onSelectItem(item)}
     >
       <div className="grid grid-cols-12 gap-4 text-sm">
-        <div className="col-span-4 font-medium text-gray-900">
-          {item.mesc_code}
+        <div className="col-span-3 font-medium text-gray-900">
+          {item.product_code}
         </div>
-        <div className="col-span-6 text-gray-600">
-          {item.description}
+        <div className="col-span-5 text-gray-600">
+          {item.product_name}
         </div>
-        <div className="col-span-2">
+        <div className="col-span-3">
           <div className="flex items-center border border-gray-300 rounded w-24" onClick={(e) => e.stopPropagation()}>
             <button
               onClick={decrementQuantity}
@@ -199,6 +206,15 @@ const ListItem: React.FC<ListItemProps> = ({ item, onUpdateQuantity, onSelectIte
               +
             </button>
           </div>
+        </div>
+        <div className="col-span-1">
+          <button
+            onClick={handleRemoveItem}
+            className="px-2 py-1 text-red-600 hover:bg-red-100 focus:outline-none rounded"
+            title="Remove item"
+          >
+            ×
+          </button>
         </div>
       </div>
     </div>
@@ -449,7 +465,7 @@ const Estimation: React.FC = () => {
 
     try {
       const item = {
-        mesc_code: part.mesc_code,
+        product_code: part.product_code,
         quantity: quantity,
         unit_price: 0,
         notes: ''
@@ -477,11 +493,31 @@ const Estimation: React.FC = () => {
     }
   }
 
+  const removeItem = async (itemId: number) => {
+    try {
+      console.log('Removing item', itemId)
+      await api.delete(`/estimations/items/${itemId}`)
+      console.log('Item removed successfully')
+      // Reload the list to get updated data
+      if (selectedList) {
+        loadListItems(selectedList.id)
+      }
+      // Clear selected item if it was the one removed
+      if (selectedItem?.id === itemId) {
+        setSelectedItem(null)
+        setPriceHistory(null)
+      }
+    } catch (err: any) {
+      console.error('Remove error:', err)
+      setError(err.response?.data?.error || 'Failed to remove item')
+    }
+  }
+
   const loadPriceHistory = async (item: EstimationItem) => {
     setSelectedItem(item)
     setHistoryLoading(true)
     try {
-      const response = await api.get(`/parts/${item.mesc_code}/price-history`)
+      const response = await api.get(`/parts/${item.product_code}/price-history`)
       console.log('Price history response:', response.data)
       if (response.data && response.data.history) {
         console.log('Sample dates from API:', response.data.history.slice(0, 3).map((h: any) => h.date))
@@ -669,7 +705,7 @@ const Estimation: React.FC = () => {
                   <div className="mt-2 border border-gray-200 rounded-md max-h-60 overflow-y-auto">
                     {searchResults.map((part) => (
                       <PartSearchResult 
-                        key={part.mesc_code} 
+                        key={part.product_code} 
                         part={part} 
                         onAddPart={addPartToList}
                       />
@@ -697,6 +733,7 @@ const Estimation: React.FC = () => {
                           item={item} 
                           onUpdateQuantity={updateItemQuantity}
                           onSelectItem={loadPriceHistory}
+                          onRemoveItem={removeItem}
                           isSelected={selectedItem?.id === item.id}
                         />
                       ))}
@@ -792,8 +829,8 @@ const Estimation: React.FC = () => {
         {selectedItem ? (
           <div>
             <div className="mb-4 p-4 bg-blue-50 rounded-lg">
-              <div className="font-medium text-gray-900 text-lg">{selectedItem.mesc_code}</div>
-              <div className="text-sm text-gray-600 mt-1">{selectedItem.description}</div>
+              <div className="font-medium text-gray-900 text-lg">{selectedItem.product_code}</div>
+              <div className="text-sm text-gray-600 mt-1">{selectedItem.product_name}</div>
               <div className="text-sm text-gray-500 mt-2">
                 Current Quantity: <span className="font-medium">{selectedItem.quantity}</span>
               </div>

@@ -43,12 +43,12 @@ func createUserTables(db *sql.DB) error {
 		`CREATE TABLE IF NOT EXISTS estimation_items (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			list_id INTEGER NOT NULL,
-			mesc_code INTEGER NOT NULL,
+			product_code INTEGER NOT NULL,
 			quantity DECIMAL(15,4) DEFAULT 1,
 			unit_price DECIMAL(15,2),
 			notes TEXT,
 			FOREIGN KEY (list_id) REFERENCES estimation_lists(id),
-			FOREIGN KEY (mesc_code) REFERENCES parts(mesc_code)
+			FOREIGN KEY (product_code) REFERENCES parts(product_code)
 		)`,
 	}
 

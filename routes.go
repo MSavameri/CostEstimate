@@ -15,9 +15,9 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		
 		// Parts search (public for now, can be restricted if needed)
 		public.GET("/parts/search", searchPartsHandler(db))
-		public.GET("/parts/:mesc_code", getPartHandler(db))
-		public.GET("/parts/:mesc_code/price-history", getPartPriceHistoryHandler(db))
-		public.GET("/parts/hierarchy/:mesc_code", getPartHierarchyHandler(db))
+		public.GET("/parts/:product_code", getPartHandler(db))
+		public.GET("/parts/:product_code/price-history", getPartPriceHistoryHandler(db))
+		public.GET("/parts/hierarchy/:product_code", getPartHierarchyHandler(db))
 		
 		// Exchange Rates (public - display only)
 		public.GET("/exchange-rates", getExchangeRatesHandler(db))
@@ -40,6 +40,7 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		// Estimation items
 		protected.POST("/estimations/:id/items", addEstimationItemHandler(db))
 		protected.PUT("/estimations/items/:itemId", updateEstimationItemHandler(db))
+		protected.DELETE("/estimations/items/:itemId", deleteEstimationItemHandler(db))
 		
 		// Calculation
 		protected.POST("/estimations/:id/calculate", calculateEstimationHandler(db))

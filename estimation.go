@@ -109,10 +109,10 @@ func getEstimationListHandler(db *sql.DB) gin.HandlerFunc {
 
 		// Get items
 		rows, err := db.Query(`
-			SELECT ei.id, ei.list_id, ei.mesc_code, ei.quantity, ei.unit_price, ei.notes,
-			       p.description
+			SELECT ei.id, ei.list_id, ei.product_code, ei.quantity, ei.unit_price, ei.notes,
+			       p.product_name
 			FROM estimation_items ei
-			JOIN parts p ON ei.mesc_code = p.mesc_code
+			JOIN parts p ON ei.product_code = p.product_code
 			WHERE ei.list_id = ?
 			ORDER BY ei.id
 		`, listID)
@@ -125,14 +125,14 @@ func getEstimationListHandler(db *sql.DB) gin.HandlerFunc {
 
 		type ItemWithDescription struct {
 			EstimationItem
-			Description string `json:"description"`
+			ProductName string `json:"product_name"`
 		}
 
 		var items []ItemWithDescription
 		for rows.Next() {
 			var item ItemWithDescription
-			if err := rows.Scan(&item.ID, &item.ListID, &item.MescCode, &item.Quantity, 
-				&item.UnitPrice, &item.Notes, &item.Description); err != nil {
+			if err := rows.Scan(&item.ID, &item.ListID, &item.ProductCode, &item.Quantity, 
+				&item.UnitPrice, &item.Notes, &item.ProductName); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan item"})
 				return
 			}
@@ -182,8 +182,8 @@ func addEstimationItemHandler(db *sql.DB) gin.HandlerFunc {
 
 		// Verify part exists
 		var part Part
-		err = db.QueryRow("SELECT mesc_code FROM parts WHERE mesc_code = ?", item.MescCode).
-			Scan(&part.MescCode)
+		err = db.QueryRow("SELECT product_code FROM parts WHERE product_code = ?", item.ProductCode).
+			Scan(&part.ProductCode)
 		
 		if err == sql.ErrNoRows {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Part not found"})
@@ -194,9 +194,9 @@ func addEstimationItemHandler(db *sql.DB) gin.HandlerFunc {
 		}
 
 		result, err := db.Exec(`
-			INSERT INTO estimation_items (list_id, mesc_code, quantity, unit_price, notes)
+			INSERT INTO estimation_items (list_id, product_code, quantity, unit_price, notes)
 			VALUES (?, ?, ?, ?, ?)
-		`, listID, item.MescCode, item.Quantity, item.UnitPrice, item.Notes)
+		`, listID, item.ProductCode, item.Quantity, item.UnitPrice, item.Notes)
 		
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to add item"})
@@ -290,9 +290,9 @@ func calculateEstimationHandler(db *sql.DB) gin.HandlerFunc {
 
 		// Get items
 		rows, err := db.Query(`
-			SELECT ei.mesc_code, ei.quantity, ei.unit_price, p.description
+			SELECT ei.product_code, ei.quantity, ei.unit_price, p.product_name
 			FROM estimation_items ei
-			JOIN parts p ON ei.mesc_code = p.mesc_code
+			JOIN parts p ON ei.product_code = p.product_code
 			WHERE ei.list_id = ?
 		`, listID)
 		
@@ -337,10 +337,10 @@ func calculateEstimationHandler(db *sql.DB) gin.HandlerFunc {
 			// If unit price is not provided, get latest price from transactions
 			if unitPriceIRR == 0 {
 				err = db.QueryRow(`
-					SELECT net_price 
+					SELECT unit_price 
 					FROM inventory_transactions 
-					WHERE mesc_code = ? AND net_price IS NOT NULL
-					ORDER BY issue_date DESC 
+					WHERE part_id = ? AND unit_price IS NOT NULL
+					ORDER BY request_date_gregorian DESC 
 					LIMIT 1
 				`, item.PartCode).Scan(&unitPriceIRR)
 				
@@ -429,5 +429,44 @@ func deleteEstimationListHandler(db *sql.DB) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, gin.H{"message": "List deleted successfully"})
+	}
+}
+
+func deleteEstimationItemHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetInt("userID")
+		itemIDStr := c.Param("itemId")
+		itemID, err := strconv.Atoi(itemIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid item ID"})
+			return
+		}
+
+		// Verify ownership through list
+		var listID int
+		err = db.QueryRow(`
+			SELECT el.id 
+			FROM estimation_lists el
+			JOIN estimation_items ei ON el.id = ei.list_id
+			WHERE ei.id = ? AND el.user_id = ?
+		`, itemID, userID).Scan(&listID)
+		
+		if err == sql.ErrNoRows {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Item not found"})
+			return
+		} else if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			return
+		}
+
+		// Delete the estimation item
+		_, err = db.Exec("DELETE FROM estimation_items WHERE id = ?", itemID)
+		
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete item"})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "Item deleted successfully"})
 	}
 }

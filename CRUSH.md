@@ -11,8 +11,7 @@ CostEstimate/
 ├── estimation.go           # Estimation list handlers
 ├── routes.go               # Route definitions
 ├── go.mod                  # Go module dependencies
-├── purchase_data.db        # SQLite database (existing)
-├── shema.txt               # Database schema (existing)
+├── purchase_data.db        # SQLite database (updated schema)
 ├── CRUSH.md                # This file
 ├── README.md               # Project documentation
 ├── start.sh                # Startup script
@@ -30,18 +29,19 @@ CostEstimate/
         ├── index.css
         ├── services/
         │   ├── api.ts
-        │   └── auth.ts
+        │   └── auth.tsx
         ├── components/
-        │   ├── auth/
-        │   │   ├── Login.tsx
-        │   │   └── Register.tsx
-        │   └── common/
-        │       ├── Layout.tsx
-        │       └── Header.tsx
-        └── pages/
-            ├── Dashboard.tsx
-            ├── Estimation.tsx
-            └── Parts.tsx
+            │   ├── auth/
+            │   │   ├── Login.tsx
+            │   │   └── Register.tsx
+            │   └── common/
+            │       ├── Layout.tsx
+            │       └── Header.tsx
+            └── pages/
+                ├── Dashboard.tsx
+                ├── Estimation.tsx
+                ├── ExchangeRates.tsx
+                └── Parts.tsx
 ```
 
 ## Development Commands
@@ -88,8 +88,8 @@ npm run build
 
 ### Parts Management
 - `GET /api/parts/search?q=query` - Search parts
-- `GET /api/parts/:mesc_code` - Get part details
-- `GET /api/parts/hierarchy/:mesc_code` - Get part hierarchy
+- `GET /api/parts/:product_code` - Get part details
+- `GET /api/parts/hierarchy/:product_code` - Get part hierarchy
 
 ### Estimation Lists
 - `GET /api/estimations` - Get user's lists (protected)
@@ -100,10 +100,20 @@ npm run build
 
 ## Database Schema
 
-The application extends the existing database with user tables:
+The application uses the updated database schema with the following main tables:
+- `parts` - Product catalog with product_code, product_name, product_id
+- `inventory_transactions` - Transaction history with new field names
 - `users` - User accounts with authentication
 - `estimation_lists` - User's saved estimation lists
 - `estimation_items` - Items within estimation lists
+
+### Key Schema Changes
+- `mesc_code` → `product_code`
+- `description` → `product_name`
+- `level` → `product_id`
+- `issue_date` → `request_date_gregorian`
+- `issue_date_shamsi` → `request_date_shamsi`
+- All inventory transaction fields updated to match new schema
 
 ## Key Features Implemented
 
@@ -121,3 +131,4 @@ The application extends the existing database with user tables:
 - JWT tokens expire after 24 hours
 - Database tables are created automatically on first run
 - Default admin user created on first run: username='admin', password='admin'
+- Database migrated from old schema to new schema with updated field names

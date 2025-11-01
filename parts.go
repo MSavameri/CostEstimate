@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -17,10 +18,10 @@ func searchPartsHandler(db *sql.DB) gin.HandlerFunc {
 		}
 
 		rows, err := db.Query(`
-			SELECT mesc_code, description, level 
+			SELECT id, product_id, product_code, product_name 
 			FROM parts 
-			WHERE description LIKE ? OR mesc_code LIKE ?
-			ORDER BY level, mesc_code
+			WHERE product_name LIKE ? OR product_code LIKE ?
+			ORDER BY product_code
 			LIMIT 50
 		`, "%"+query+"%", "%"+query+"%")
 		
@@ -33,7 +34,7 @@ func searchPartsHandler(db *sql.DB) gin.HandlerFunc {
 		var parts []Part
 		for rows.Next() {
 			var part Part
-			if err := rows.Scan(&part.MescCode, &part.Description, &part.Level); err != nil {
+			if err := rows.Scan(&part.ID, &part.ProductID, &part.ProductCode, &part.ProductName); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan part"})
 				return
 			}
@@ -46,16 +47,16 @@ func searchPartsHandler(db *sql.DB) gin.HandlerFunc {
 
 func getPartHandler(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		mescCodeStr := c.Param("mesc_code")
-		mescCode, err := strconv.Atoi(mescCodeStr)
+		productCodeStr := c.Param("product_code")
+		productCode, err := strconv.Atoi(productCodeStr)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid MESC code"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid product code"})
 			return
 		}
 
 		var part Part
-		err = db.QueryRow("SELECT mesc_code, description, level FROM parts WHERE mesc_code = ?", mescCode).
-			Scan(&part.MescCode, &part.Description, &part.Level)
+		err = db.QueryRow("SELECT id, product_id, product_code, product_name FROM parts WHERE product_code = ?", productCode).
+			Scan(&part.ID, &part.ProductID, &part.ProductCode, &part.ProductName)
 		
 		if err == sql.ErrNoRows {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Part not found"})
@@ -67,13 +68,15 @@ func getPartHandler(db *sql.DB) gin.HandlerFunc {
 
 		// Get recent transactions for this part
 		rows, err := db.Query(`
-			SELECT transaction_id, mesc_code, issue_date, unit_of_measurement, 
-			       quantity, net_price, counterpart
+			SELECT request_number, warehouse_document_date, unit_price, 
+			       net_amount, measurement_unit, request_quantity, 
+			       purchase_date, currency_type, latest_request_status, 
+			       part_id, request_date_shamsi, request_date_gregorian
 			FROM inventory_transactions 
-			WHERE mesc_code = ? 
-			ORDER BY issue_date DESC 
+			WHERE part_id = ? 
+			ORDER BY request_date_gregorian DESC 
 			LIMIT 10
-		`, mescCode)
+		`, productCode)
 		
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get transactions"})
@@ -84,8 +87,9 @@ func getPartHandler(db *sql.DB) gin.HandlerFunc {
 		var transactions []InventoryTransaction
 		for rows.Next() {
 			var trans InventoryTransaction
-			if err := rows.Scan(&trans.TransactionID, &trans.MescCode, &trans.IssueDate, 
-				&trans.UnitOfMeasurement, &trans.Quantity, &trans.NetPrice, &trans.Counterpart); err != nil {
+			if err := rows.Scan(&trans.RequestNumber, &trans.WarehouseDocumentDate, &trans.UnitPrice, 
+				&trans.NetAmount, &trans.MeasurementUnit, &trans.RequestQuantity, &trans.PurchaseDate,
+				&trans.CurrencyType, &trans.LatestRequestStatus, &trans.PartID, &trans.RequestDateShamsi, &trans.RequestDateGregorian); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan transaction"})
 				return
 			}
@@ -95,10 +99,10 @@ func getPartHandler(db *sql.DB) gin.HandlerFunc {
 		// Get hierarchy information
 		var hierarchy []PartHierarchy
 		rows, err = db.Query(`
-			SELECT child_mesc, parent_mesc, level_gap 
+			SELECT child_product_code, parent_product_code, level_gap 
 			FROM part_hierarchy 
-			WHERE child_mesc = ? OR parent_mesc = ?
-		`, mescCode, mescCode)
+			WHERE child_product_code = ? OR parent_product_code = ?
+		`, productCode, productCode)
 		
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get hierarchy"})
@@ -108,7 +112,7 @@ func getPartHandler(db *sql.DB) gin.HandlerFunc {
 
 		for rows.Next() {
 			var h PartHierarchy
-			if err := rows.Scan(&h.ChildMesc, &h.ParentMesc, &h.LevelGap); err != nil {
+			if err := rows.Scan(&h.ChildProductCode, &h.ParentProductCode, &h.LevelGap); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan hierarchy"})
 				return
 			}
@@ -125,17 +129,17 @@ func getPartHandler(db *sql.DB) gin.HandlerFunc {
 
 func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		mescCodeStr := c.Param("mesc_code")
-		mescCode, err := strconv.Atoi(mescCodeStr)
+		productCodeStr := c.Param("product_code")
+		productCode, err := strconv.Atoi(productCodeStr)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid MESC code"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid product code"})
 			return
 		}
 
 		// Get part details
 		var part Part
-		err = db.QueryRow("SELECT mesc_code, description FROM parts WHERE mesc_code = ?", mescCode).
-			Scan(&part.MescCode, &part.Description)
+		err = db.QueryRow("SELECT id, product_id, product_code, product_name FROM parts WHERE product_code = ?", productCode).
+			Scan(&part.ID, &part.ProductID, &part.ProductCode, &part.ProductName)
 		
 		if err == sql.ErrNoRows {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Part not found"})
@@ -147,12 +151,12 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 
 		// Get price history from transactions
 		rows, err := db.Query(`
-			SELECT it.issue_date, it.issue_date_shamsi, it.net_price, it.quantity, it.counterpart
+			SELECT it.request_date_gregorian, it.request_date_shamsi, it.unit_price, it.request_quantity, it.latest_request_status
 			FROM inventory_transactions it
-			WHERE it.mesc_code = ? AND it.net_price IS NOT NULL
-			ORDER BY it.issue_date DESC
+			WHERE it.part_id = ? AND it.unit_price IS NOT NULL
+			ORDER BY it.request_date_gregorian DESC
 			LIMIT 50
-		`, mescCode)
+		`, productCode)
 		
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get price history"})
@@ -184,15 +188,31 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 		for rows.Next() {
 			var date string
 			var dateShamsi string
-			var price, quantity float64
-			var counterpart string
+			var priceStr string
+			var quantityStr string
+			var transactionType string
 			
-			if err := rows.Scan(&date, &dateShamsi, &price, &quantity, &counterpart); err != nil {
+			if err := rows.Scan(&date, &dateShamsi, &priceStr, &quantityStr, &transactionType); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan transaction"})
 				return
 			}
 
-			// Get exchange rate for this transaction date (now in YYYY-MM-DD format)
+			// Parse price and quantity from strings
+			var price, quantity float64
+			if priceStr != "" {
+				_, err := fmt.Sscanf(priceStr, "%f", &price)
+				if err != nil {
+					continue // Skip invalid price entries
+				}
+			}
+			if quantityStr != "" {
+				_, err := fmt.Sscanf(quantityStr, "%f", &quantity)
+				if err != nil {
+					quantity = 1 // Default quantity if parsing fails
+				}
+			}
+
+			// Get exchange rate for this transaction date
 			var exchangeRate float64
 			err = db.QueryRow(`
 				SELECT price_avg 
@@ -218,7 +238,7 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 				DateShamsi:      dateShamsi,
 				Price:           price,
 				Quantity:        quantity,
-				TransactionType: counterpart,
+				TransactionType: transactionType,
 				ExchangeRate:    exchangeRate,
 			})
 		}
@@ -229,41 +249,41 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"mesc_code":   part.MescCode,
-			"description": part.Description,
-			"history":     history,
+			"product_code": part.ProductCode,
+			"product_name": part.ProductName,
+			"history":      history,
 		})
 	}
 }
 
 func getPartHierarchyHandler(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		mescCodeStr := c.Param("mesc_code")
-		mescCode, err := strconv.Atoi(mescCodeStr)
+		productCodeStr := c.Param("product_code")
+		productCode, err := strconv.Atoi(productCodeStr)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid MESC code"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid product code"})
 			return
 		}
 
 		// Get all children recursively
 		rows, err := db.Query(`
 			WITH RECURSIVE part_tree AS (
-			    SELECT child_mesc, parent_mesc, level_gap, 0 as depth
+			    SELECT child_product_code, parent_product_code, level_gap, 0 as depth
 			    FROM part_hierarchy 
-			    WHERE parent_mesc = ?
+			    WHERE parent_product_code = ?
 			    
 			    UNION ALL
 			    
-			    SELECT ph.child_mesc, ph.parent_mesc, ph.level_gap, pt.depth + 1
+			    SELECT ph.child_product_code, ph.parent_product_code, ph.level_gap, pt.depth + 1
 			    FROM part_hierarchy ph
-			    JOIN part_tree pt ON ph.parent_mesc = pt.child_mesc
+			    JOIN part_tree pt ON ph.parent_product_code = pt.child_product_code
 			)
-			SELECT pt.child_mesc, pt.parent_mesc, pt.level_gap, pt.depth,
-			       p.description, p.level
+			SELECT pt.child_product_code, pt.parent_product_code, pt.level_gap, pt.depth,
+			       p.product_name, p.product_id
 			FROM part_tree pt
-			JOIN parts p ON pt.child_mesc = p.mesc_code
-			ORDER BY pt.depth, pt.child_mesc
-		`, mescCode)
+			JOIN parts p ON pt.child_product_code = p.product_code
+			ORDER BY pt.depth, pt.child_product_code
+		`, productCode)
 		
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
@@ -272,19 +292,19 @@ func getPartHierarchyHandler(db *sql.DB) gin.HandlerFunc {
 		defer rows.Close()
 
 		type HierarchyNode struct {
-			ChildMesc   int    `json:"child_mesc"`
-			ParentMesc  int    `json:"parent_mesc"`
-			LevelGap    int    `json:"level_gap"`
-			Depth       int    `json:"depth"`
-			Description string `json:"description"`
-			Level       int    `json:"level"`
+			ChildProductCode  int    `json:"child_product_code"`
+			ParentProductCode int    `json:"parent_product_code"`
+			LevelGap          int    `json:"level_gap"`
+			Depth             int    `json:"depth"`
+			ProductName       string `json:"product_name"`
+			ProductID         int    `json:"product_id"`
 		}
 
 		var nodes []HierarchyNode
 		for rows.Next() {
 			var node HierarchyNode
-			if err := rows.Scan(&node.ChildMesc, &node.ParentMesc, &node.LevelGap, 
-				&node.Depth, &node.Description, &node.Level); err != nil {
+			if err := rows.Scan(&node.ChildProductCode, &node.ParentProductCode, &node.LevelGap, 
+				&node.Depth, &node.ProductName, &node.ProductID); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan hierarchy node"})
 				return
 			}

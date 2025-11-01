@@ -18,37 +18,34 @@ type User struct {
 
 // Part model
 type Part struct {
-	MescCode    int    `json:"mesc_code"`
-	Description string `json:"description"`
-	Level       int    `json:"level"`
+	ID          int    `json:"id"`
+	ProductID   int    `json:"product_id"`
+	ProductCode int    `json:"product_code"`
+	ProductName string `json:"product_name"`
 }
 
 // PartHierarchy model
 type PartHierarchy struct {
-	ChildMesc  int `json:"child_mesc"`
-	ParentMesc int `json:"parent_mesc"`
-	LevelGap   int `json:"level_gap"`
+	ChildProductCode  int `json:"child_product_code"`
+	ParentProductCode int `json:"parent_product_code"`
+	LevelGap          int `json:"level_gap"`
 }
 
 // InventoryTransaction model
 type InventoryTransaction struct {
-	TransactionID                      int             `json:"transaction_id"`
-	MescCode                          int             `json:"mesc_code"`
-	InventoryVoucherSpecificationID   null.String     `json:"inventory_voucher_specification_id"`
-	InventoryVoucherID                null.String     `json:"inventory_voucher_id"`
-	InventoryVoucherItemID            null.String     `json:"inventory_voucher_item_id"`
-	DocName                           null.String     `json:"doc_name"`
-	DocNo                             null.String     `json:"doc_no"`
-	IssueDate                         null.Time       `json:"issue_date"`
-	IssueDateShamsi                   null.String     `json:"issue_date_shamsi"`
-	UnitOfMeasurement                 null.String     `json:"unit_of_measurement"`
-	WarehouseName                     null.String     `json:"warehouse_name"`
-	TechnicalSpecification            null.String     `json:"technical_specification"`
-	Quantity                          null.Float      `json:"quantity"`
-	FeeType                           null.String     `json:"fee_type"`
-	NetFee                           null.Float      `json:"net_fee"`
-	NetPrice                         null.Float      `json:"net_price"`
-	Counterpart                       null.String     `json:"counterpart"`
+	RequestNumber              null.String `json:"request_number"`
+	WarehouseDocumentDate      null.String `json:"warehouse_document_date"`
+	UnitPrice                  null.String `json:"unit_price"`
+	NetAmount                  null.String `json:"net_amount"`
+	OperationalCurrencyAmount  null.String `json:"operational_currency_amount"`
+	MeasurementUnit            null.String `json:"measurement_unit"`
+	RequestQuantity            null.String `json:"request_quantity"`
+	PurchaseDate               null.String `json:"purchase_date"`
+	CurrencyType               null.String `json:"currency_type"`
+	LatestRequestStatus        null.String `json:"latest_request_status"`
+	PartID                     null.Int    `json:"part_id"`
+	RequestDateShamsi          null.String `json:"request_date_shamsi"`
+	RequestDateGregorian       null.String `json:"request_date_gregorian"`
 }
 
 // ExchangeRate model
@@ -70,12 +67,12 @@ type EstimationList struct {
 
 // EstimationItem model
 type EstimationItem struct {
-	ID        int     `json:"id"`
-	ListID    int     `json:"list_id"`
-	MescCode  int     `json:"mesc_code"`
-	Quantity  float64 `json:"quantity"`
-	UnitPrice float64 `json:"unit_price"`
-	Notes     string  `json:"notes"`
+	ID          int     `json:"id"`
+	ListID      int     `json:"list_id"`
+	ProductCode int     `json:"product_code"`
+	Quantity    float64 `json:"quantity"`
+	UnitPrice   float64 `json:"unit_price"`
+	Notes       string  `json:"notes"`
 }
 
 // EstimationResult model
