@@ -254,7 +254,12 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 				PurchaseDateShamsi: displayDateShamsi,
 				Price:           price,
 				Quantity:        quantity,
-				TransactionType: transactionType,
+				TransactionType: func() string {
+					if purchaseDateShamsi.Valid && purchaseDateShamsi.String != "" {
+						return "Purchase"
+					}
+					return transactionType
+				}(),
 				ExchangeRate:    exchangeRate,
 			})
 		}
