@@ -35,7 +35,7 @@ RUN go mod download
 COPY *.go ./
 
 # Build the application with CGO enabled for sqlite3
-RUN CGO_ENABLED=1 GOOS=linux go build -o costestimate .
+RUN CGO_ENABLED=1 GOOS=linux go build -o costestimate main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go
 
 # Stage 3: Final runtime image
 FROM alpine:latest
