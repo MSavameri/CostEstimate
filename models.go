@@ -46,6 +46,7 @@ type InventoryTransaction struct {
 	PartID                     null.Int    `json:"part_id"`
 	RequestDateShamsi          null.String `json:"request_date_shamsi"`
 	RequestDateGregorian       null.String `json:"request_date_gregorian"`
+	PurchaseDateShamsi         null.String `json:"purchase_date_shamsi"`
 }
 
 // ExchangeRate model

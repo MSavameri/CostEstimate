@@ -66,6 +66,7 @@ interface PriceHistory {
   history: Array<{
     date: string
     date_shamsi: string
+    purchase_date_shamsi: string
     price: number
     quantity: number
     transaction_type: string
@@ -308,10 +309,14 @@ const PriceHistoryChart: React.FC<PriceHistoryChartProps> = ({ priceHistory, loa
           title: function(context: any) {
             const index = context[0].dataIndex
             const item = priceHistory.history[index]
-            return [
+            const titles = [
               `Gregorian: ${parseDate(item.date).toLocaleDateString('en-US')}`,
-              `Shamsi: ${item.date_shamsi}`
+              `Request Date: ${item.date_shamsi}`
             ]
+            if (item.purchase_date_shamsi && item.purchase_date_shamsi !== item.date_shamsi) {
+              titles.push(`Purchase Date: ${item.purchase_date_shamsi}`)
+            }
+            return titles
           },
           label: function(context: any) {
             let label = context.dataset.label || ''
@@ -893,8 +898,13 @@ const Estimation: React.FC = () => {
                             })}
                           </div>
                           <div className="text-xs text-gray-500">
-                            {transaction.date_shamsi}
+                            Request: {transaction.date_shamsi}
                           </div>
+                          {transaction.purchase_date_shamsi && transaction.purchase_date_shamsi !== transaction.date_shamsi && (
+                            <div className="text-xs text-blue-500">
+                              Purchase: {transaction.purchase_date_shamsi}
+                            </div>
+                          )}
                         </div>
                         <div className="text-right">
                           <div className="text-green-600 font-medium">

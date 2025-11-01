@@ -71,10 +71,12 @@ func getPartHandler(db *sql.DB) gin.HandlerFunc {
 			SELECT request_number, warehouse_document_date, unit_price, 
 			       net_amount, measurement_unit, request_quantity, 
 			       purchase_date, currency_type, latest_request_status, 
-			       part_id, request_date_shamsi, request_date_gregorian
+			       part_id, request_date_shamsi, request_date_gregorian, purchase_date_shamsi
 			FROM inventory_transactions 
 			WHERE part_id = ? 
-			ORDER BY request_date_gregorian DESC 
+			ORDER BY 
+			  CASE WHEN purchase_date_shamsi IS NOT NULL THEN purchase_date_shamsi 
+			       ELSE request_date_shamsi END DESC
 			LIMIT 10
 		`, productCode)
 		
@@ -89,7 +91,7 @@ func getPartHandler(db *sql.DB) gin.HandlerFunc {
 			var trans InventoryTransaction
 			if err := rows.Scan(&trans.RequestNumber, &trans.WarehouseDocumentDate, &trans.UnitPrice, 
 				&trans.NetAmount, &trans.MeasurementUnit, &trans.RequestQuantity, &trans.PurchaseDate,
-				&trans.CurrencyType, &trans.LatestRequestStatus, &trans.PartID, &trans.RequestDateShamsi, &trans.RequestDateGregorian); err != nil {
+				&trans.CurrencyType, &trans.LatestRequestStatus, &trans.PartID, &trans.RequestDateShamsi, &trans.RequestDateGregorian, &trans.PurchaseDateShamsi); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan transaction"})
 				return
 			}
@@ -151,10 +153,12 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 
 		// Get price history from transactions
 		rows, err := db.Query(`
-			SELECT it.request_date_gregorian, it.request_date_shamsi, it.unit_price, it.request_quantity, it.latest_request_status
+			SELECT it.request_date_gregorian, it.request_date_shamsi, it.purchase_date_shamsi, it.unit_price, it.request_quantity, it.latest_request_status
 			FROM inventory_transactions it
 			WHERE it.part_id = ? AND it.unit_price IS NOT NULL
-			ORDER BY it.request_date_gregorian DESC
+			ORDER BY 
+			  CASE WHEN it.purchase_date_shamsi IS NOT NULL THEN it.purchase_date_shamsi 
+			       ELSE it.request_date_shamsi END DESC
 			LIMIT 50
 		`, productCode)
 		
@@ -167,6 +171,7 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 		var history []struct {
 			Date            string  `json:"date"`
 			DateShamsi      string  `json:"date_shamsi"`
+			PurchaseDateShamsi string  `json:"purchase_date_shamsi"`
 			Price           float64 `json:"price"`
 			Quantity        float64 `json:"quantity"`
 			TransactionType string  `json:"transaction_type"`
@@ -188,11 +193,12 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 		for rows.Next() {
 			var date string
 			var dateShamsi string
+			var purchaseDateShamsi sql.NullString
 			var priceStr string
 			var quantityStr string
 			var transactionType string
 			
-			if err := rows.Scan(&date, &dateShamsi, &priceStr, &quantityStr, &transactionType); err != nil {
+			if err := rows.Scan(&date, &dateShamsi, &purchaseDateShamsi, &priceStr, &quantityStr, &transactionType); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan transaction"})
 				return
 			}
@@ -226,9 +232,18 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 				exchangeRate = latestExchangeRate // Use latest rate if no rate found for this date
 			}
 
+			// Use purchase date shamsi if available, otherwise fall back to request date shamsi
+			var displayDateShamsi string
+			if purchaseDateShamsi.Valid && purchaseDateShamsi.String != "" {
+				displayDateShamsi = purchaseDateShamsi.String
+			} else {
+				displayDateShamsi = dateShamsi
+			}
+
 			history = append(history, struct {
 				Date            string  `json:"date"`
 				DateShamsi      string  `json:"date_shamsi"`
+				PurchaseDateShamsi string  `json:"purchase_date_shamsi"`
 				Price           float64 `json:"price"`
 				Quantity        float64 `json:"quantity"`
 				TransactionType string  `json:"transaction_type"`
@@ -236,6 +251,7 @@ func getPartPriceHistoryHandler(db *sql.DB) gin.HandlerFunc {
 			}{
 				Date:            date,
 				DateShamsi:      dateShamsi,
+				PurchaseDateShamsi: displayDateShamsi,
 				Price:           price,
 				Quantity:        quantity,
 				TransactionType: transactionType,

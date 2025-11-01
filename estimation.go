@@ -307,6 +307,7 @@ func calculateEstimationHandler(db *sql.DB) gin.HandlerFunc {
 		err = db.QueryRow(`
 			SELECT price_avg 
 			FROM exchange_rates 
+			WHERE price_avg > 0
 			ORDER BY date_gregorian DESC 
 			LIMIT 1
 		`).Scan(&exchangeRate)
@@ -336,18 +337,46 @@ func calculateEstimationHandler(db *sql.DB) gin.HandlerFunc {
 			
 			// If unit price is not provided, get latest price from transactions
 			if unitPriceIRR == 0 {
+				var transactionDate string
 				err = db.QueryRow(`
-					SELECT unit_price 
+					SELECT unit_price, 
+					       COALESCE(purchase_date_shamsi, request_date_shamsi) as transaction_date
 					FROM inventory_transactions 
-					WHERE part_id = ? AND unit_price IS NOT NULL
-					ORDER BY request_date_gregorian DESC 
+					WHERE part_id = ? AND unit_price IS NOT NULL AND unit_price > 0
+					ORDER BY 
+					  CASE WHEN purchase_date_shamsi IS NOT NULL THEN purchase_date_shamsi 
+					       ELSE request_date_shamsi END DESC,
+					  request_date_gregorian DESC 
 					LIMIT 1
-				`, item.PartCode).Scan(&unitPriceIRR)
+				`, item.PartCode).Scan(&unitPriceIRR, &transactionDate)
 				
 				if err == nil {
-					item.PriceSource = "Latest transaction"
+					
+					// Get historical exchange rate for the transaction date
+					var historicalExchangeRate float64
+					err = db.QueryRow(`
+						SELECT price_avg 
+						FROM exchange_rates 
+						WHERE date_shamsi = ? OR date_shamsi = REPLACE(?, '/', '-') OR date_shamsi LIKE ?
+						ORDER BY date_gregorian DESC 
+						LIMIT 1
+					`, transactionDate, transactionDate, transactionDate+"%").Scan(&historicalExchangeRate)
+					
+					if err != nil {
+						// If no historical rate found, use current rate
+						historicalExchangeRate = exchangeRate
+					} else {
+						// Convert historical IRR to current equivalent
+						// Historical USD = historical IRR / historical exchange rate
+						// Current IRR = historical USD * current exchange rate
+						historicalUSD := unitPriceIRR / historicalExchangeRate
+						unitPriceIRR = historicalUSD * exchangeRate
+					}
+					
+					item.PriceSource = fmt.Sprintf("Latest transaction (converted from %s)", transactionDate)
 				} else {
 					item.PriceSource = "No price data"
+					unitPriceIRR = 0
 				}
 			} else {
 				item.PriceSource = "Manual entry"
@@ -357,7 +386,7 @@ func calculateEstimationHandler(db *sql.DB) gin.HandlerFunc {
 			item.UnitPriceIRR = unitPriceIRR
 			item.UnitPriceUSD = unitPriceIRR / exchangeRate
 			item.TotalPriceIRR = unitPriceIRR * quantity
-			item.TotalPriceUSD = (unitPriceIRR * quantity) / exchangeRate
+			item.TotalPriceUSD = item.UnitPriceUSD * quantity
 			
 			totalCostIRR += item.TotalPriceIRR
 			totalCostUSD += item.TotalPriceUSD
