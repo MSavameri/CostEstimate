@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"math/rand"
 	"sort"
 	"time"
 
@@ -109,6 +110,18 @@ func (p *GoMLPricePredictor) Predict() (*MLResult, error) {
 	// 6. Trend-based prediction
 	trendPred := p.trendPrediction(days, prices)
 	individualPredictions["Trend"] = trendPred
+
+	// 7. Random Forest (simplified)
+	rfPred := p.randomForestPrediction(days, prices)
+	individualPredictions["Random Forest"] = rfPred
+
+	// 8. Gradient Boosting (simplified)
+	gbPred := p.gradientBoostingPrediction(days, prices)
+	individualPredictions["Gradient Boosting"] = gbPred
+
+	// 9. K-Neighbors (simplified)
+	knnPred := p.kNeighborsPrediction(days, prices)
+	individualPredictions["K-Neighbors"] = knnPred
 
 	// Ensemble methods
 	ensemblePredictions["Mean"] = p.meanEnsemble(individualPredictions)
@@ -290,6 +303,9 @@ func (p *GoMLPricePredictor) weightedEnsemble(predictions map[string]float64) fl
 		"Median":                1.1, // Median is often robust
 		"Weighted Average":      0.9,
 		"Trend":                 0.7,
+		"Random Forest":         1.2, // Ensemble methods get higher weight
+		"Gradient Boosting":     1.3, // Boosting often performs well
+		"K-Neighbors":           1.0, // KNN can be good for time series
 	}
 
 	sum := 0.0
@@ -324,4 +340,210 @@ func (p *GoMLPricePredictor) trimmedMeanEnsemble(predictions map[string]float64)
 
 	trimmed := values[trim : len(values)-trim]
 	return stat.Mean(trimmed, nil)
+}
+
+// randomForestPrediction implements a simplified Random Forest for time series
+func (p *GoMLPricePredictor) randomForestPrediction(x, y []float64) float64 {
+	if len(x) < 5 {
+		return y[len(y)-1]
+	}
+
+	// Create multiple decision trees (simplified)
+	nTrees := 10
+	predictions := make([]float64, nTrees)
+
+	for i := 0; i < nTrees; i++ {
+		// Bootstrap sample
+		sampleX, sampleY := p.bootstrapSample(x, y)
+		
+		// Simplified decision tree: use linear regression on sample
+		if len(sampleX) >= 2 {
+			meanX := stat.Mean(sampleX, nil)
+			meanY := stat.Mean(sampleY, nil)
+			
+			var numerator, denominator float64
+			for j := range sampleX {
+				numerator += (sampleX[j] - meanX) * (sampleY[j] - meanY)
+				denominator += (sampleX[j] - meanX) * (sampleX[j] - meanX)
+			}
+			
+			if denominator != 0 {
+				m := numerator / denominator
+				b := meanY - m*meanX
+				
+				// Predict using last x value
+				lastX := x[len(x)-1]
+				if len(x) >= 2 {
+					nextX := lastX + (lastX - x[len(x)-2])
+					predictions[i] = m*nextX + b
+				} else {
+					predictions[i] = m*lastX + b
+				}
+			} else {
+				predictions[i] = meanY
+			}
+		} else {
+			predictions[i] = stat.Mean(sampleY, nil)
+		}
+	}
+
+	// Aggregate predictions (mean of trees)
+	return stat.Mean(predictions, nil)
+}
+
+// gradientBoostingPrediction implements a simplified Gradient Boosting for time series
+func (p *GoMLPricePredictor) gradientBoostingPrediction(x, y []float64) float64 {
+	if len(x) < 3 {
+		return y[len(y)-1]
+	}
+
+	// Start with simple moving average as initial prediction
+	initialPred := p.movingAverage(y, 3)
+	
+	// Multiple boosting iterations
+	nIterations := 5
+	currentPred := initialPred
+	
+	for iter := 0; iter < nIterations; iter++ {
+		// Calculate residuals (errors)
+		residuals := make([]float64, len(y))
+		for i := range y {
+			// Simplified: use current prediction as baseline
+			residuals[i] = y[i] - currentPred
+		}
+		
+		// Fit a weak learner (simplified linear trend) to residuals
+		if len(x) >= 2 {
+			meanX := stat.Mean(x, nil)
+			meanResidual := stat.Mean(residuals, nil)
+			
+			var numerator, denominator float64
+			for i := range x {
+				numerator += (x[i] - meanX) * (residuals[i] - meanResidual)
+				denominator += (x[i] - meanX) * (x[i] - meanX)
+			}
+			
+			if denominator != 0 {
+				m := numerator / denominator
+				b := meanResidual - m*meanX
+				
+				// Update prediction with learning rate
+				learningRate := 0.1
+				lastX := x[len(x)-1]
+				if len(x) >= 2 {
+					nextX := lastX + (lastX - x[len(x)-2])
+					residualPred := m*nextX + b
+					currentPred += learningRate * residualPred
+				} else {
+					residualPred := m*lastX + b
+					currentPred += learningRate * residualPred
+				}
+			}
+		}
+	}
+	
+	return currentPred
+}
+
+// kNeighborsPrediction implements a simplified K-Neighbors for time series
+func (p *GoMLPricePredictor) kNeighborsPrediction(x, y []float64) float64 {
+	if len(x) < 3 {
+		return y[len(y)-1]
+	}
+
+	k := 3
+	if len(x) < k {
+		k = len(x)
+	}
+
+	// Find k nearest neighbors to the most recent pattern
+	recentPattern := make([]float64, 0)
+	patternLength := 2
+	
+	if len(y) >= patternLength+1 {
+		// Use recent price changes as pattern
+		for i := len(y) - patternLength; i < len(y)-1; i++ {
+			recentPattern = append(recentPattern, y[i+1]-y[i])
+		}
+	} else {
+		// Fallback: use recent prices
+		for i := len(y) - patternLength; i < len(y); i++ {
+			if i >= 0 {
+				recentPattern = append(recentPattern, y[i])
+			}
+		}
+	}
+
+	// Calculate distances to all historical patterns
+	distances := make([]struct {
+		index    int
+		distance float64
+		nextPrice float64
+	}, len(y)-patternLength)
+
+	for i := 0; i < len(y)-patternLength; i++ {
+		historicalPattern := make([]float64, 0)
+		
+		if i+patternLength < len(y)-1 {
+			for j := i; j < i+patternLength; j++ {
+				historicalPattern = append(historicalPattern, y[j+1]-y[j])
+			}
+		} else {
+			// Fallback: use historical prices
+			for j := i; j < i+patternLength && j < len(y); j++ {
+				historicalPattern = append(historicalPattern, y[j])
+			}
+		}
+
+		// Calculate Euclidean distance
+		distance := 0.0
+		for j := 0; j < len(recentPattern) && j < len(historicalPattern); j++ {
+			diff := recentPattern[j] - historicalPattern[j]
+			distance += diff * diff
+		}
+		distance = math.Sqrt(distance)
+
+		// Get the next price after this pattern
+		nextIdx := i + patternLength
+		if nextIdx < len(y) {
+			distances[i] = struct {
+				index    int
+				distance float64
+				nextPrice float64
+			}{index: i, distance: distance, nextPrice: y[nextIdx]}
+		}
+	}
+
+	// Sort by distance
+	sort.Slice(distances, func(i, j int) bool {
+		return distances[i].distance < distances[j].distance
+	})
+
+	// Take k nearest neighbors and average their next prices
+	sum := 0.0
+	count := 0
+	for i := 0; i < k && i < len(distances); i++ {
+		sum += distances[i].nextPrice
+		count++
+	}
+
+	if count == 0 {
+		return y[len(y)-1]
+	}
+	return sum / float64(count)
+}
+
+// bootstrapSample creates a bootstrap sample with replacement
+func (p *GoMLPricePredictor) bootstrapSample(x, y []float64) ([]float64, []float64) {
+	n := len(x)
+	sampleX := make([]float64, n)
+	sampleY := make([]float64, n)
+
+	for i := 0; i < n; i++ {
+		idx := rand.Intn(n)
+		sampleX[i] = x[idx]
+		sampleY[i] = y[idx]
+	}
+
+	return sampleX, sampleY
 }

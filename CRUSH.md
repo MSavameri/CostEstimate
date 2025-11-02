@@ -143,6 +143,9 @@ The application uses the updated database schema with the following main tables:
 - **Median** - Robust median-based prediction
 - **Weighted Average** - Weighted by recency
 - **Trend** - Linear trend projection
+- **Random Forest** - Simplified ensemble of decision trees
+- **Gradient Boosting** - Sequential model improvement with weak learners
+- **K-Neighbors** - Pattern-based prediction using similar historical patterns
 
 ### Ensemble Methods
 - **Mean** - Average of all individual predictions
