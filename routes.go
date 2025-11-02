@@ -17,6 +17,7 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		public.GET("/parts/search", searchPartsHandler(db))
 		public.GET("/parts/:product_code", getPartHandler(db))
 		public.GET("/parts/:product_code/price-history", getPartPriceHistoryHandler(db))
+		public.GET("/parts/:product_code/ml-prediction", getMLPredictionHandler(db))
 		public.GET("/parts/hierarchy/:product_code", getPartHierarchyHandler(db))
 		
 		// Exchange Rates (public - display only)

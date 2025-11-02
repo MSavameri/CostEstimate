@@ -76,6 +76,29 @@ type EstimationItem struct {
 	Notes       string  `json:"notes"`
 }
 
+// MLPrediction model
+type MLPrediction struct {
+	ModelName string  `json:"model_name"`
+	PriceUSD  float64 `json:"price_usd"`
+}
+
+// EnsemblePrediction model
+type EnsemblePrediction struct {
+	Method      string  `json:"method"`
+	PriceUSD    float64 `json:"price_usd"`
+}
+
+// ItemPrediction model
+type ItemPrediction struct {
+	PartCode             int                  `json:"part_code"`
+	IndividualPredictions []MLPrediction       `json:"individual_predictions"`
+	EnsemblePredictions  []EnsemblePrediction `json:"ensemble_predictions"`
+	RecommendedPriceUSD  float64              `json:"recommended_price_usd"`
+	LatestActualPriceUSD float64              `json:"latest_actual_price_usd"`
+	PredictionDate       string               `json:"prediction_date"`
+	DataPointsCount      int                  `json:"data_points_count"`
+}
+
 // EstimationResult model
 type EstimationResult struct {
 	TotalCostIRR  float64                 `json:"total_cost_irr"`
@@ -84,6 +107,7 @@ type EstimationResult struct {
 	Currency      string                 `json:"currency"`
 	ExchangeRate  float64                `json:"exchange_rate"`
 	CalculatedAt  time.Time              `json:"calculated_at"`
+	Predictions   []ItemPrediction       `json:"predictions,omitempty"`
 }
 
 // EstimationItemResult model

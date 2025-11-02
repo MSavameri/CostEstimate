@@ -323,6 +323,7 @@ func calculateEstimationHandler(db *sql.DB) gin.HandlerFunc {
 
 		var totalCostIRR float64
 		var totalCostUSD float64
+		var items []EstimationItemResult
 		
 		for rows.Next() {
 			var item EstimationItemResult
@@ -391,11 +392,27 @@ func calculateEstimationHandler(db *sql.DB) gin.HandlerFunc {
 			totalCostIRR += item.TotalPriceIRR
 			totalCostUSD += item.TotalPriceUSD
 
-			result.Items = append(result.Items, item)
+			items = append(items, item)
 		}
 
+		result.Items = items
 		result.TotalCostIRR = totalCostIRR
 		result.TotalCostUSD = totalCostUSD
+
+		// Get ML predictions for items with sufficient historical data
+		var predictions []ItemPrediction
+		for _, item := range items {
+			if item.UnitPriceUSD > 0 && item.PriceSource != "Manual entry" {
+				prediction, err := getMLPricePrediction(item.PartCode, db)
+				if err == nil {
+					predictions = append(predictions, *prediction)
+				}
+			}
+		}
+
+		if len(predictions) > 0 {
+			result.Predictions = predictions
+		}
 
 		c.JSON(http.StatusOK, result)
 	}
@@ -497,5 +514,141 @@ func deleteEstimationItemHandler(db *sql.DB) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, gin.H{"message": "Item deleted successfully"})
+	}
+}
+
+// getMLPricePrediction calls the Go ML predictor to get price predictions
+func getMLPricePrediction(productCode int, db *sql.DB) (*ItemPrediction, error) {
+	// Get current exchange rate for USD conversion
+	var currentExchangeRate float64
+	err := db.QueryRow(`
+		SELECT price_avg 
+		FROM exchange_rates 
+		WHERE price_avg > 0
+		ORDER BY date_gregorian DESC 
+		LIMIT 1
+	`).Scan(&currentExchangeRate)
+	
+	if err != nil {
+		currentExchangeRate = 50000 // Fallback rate
+	}
+
+	// Get historical price data for this product
+	rows, err := db.Query(`
+		SELECT 
+			request_date_gregorian,
+			CAST(unit_price AS REAL) as unit_price,
+			COALESCE(purchase_date_shamsi, request_date_shamsi) as transaction_date
+		FROM inventory_transactions 
+		WHERE part_id = ? 
+			AND unit_price IS NOT NULL 
+			AND unit_price > 0
+		ORDER BY 
+			CASE WHEN purchase_date_shamsi IS NOT NULL THEN purchase_date_shamsi 
+				 ELSE request_date_shamsi END DESC,
+			request_date_gregorian DESC
+	`, productCode)
+	
+	if err != nil {
+		return nil, fmt.Errorf("failed to get historical data: %v", err)
+	}
+	defer rows.Close()
+
+	// Create Go ML predictor
+	predictor := NewGoMLPricePredictor()
+	dataPointsCount := 0
+	var latestActualPriceUSD float64
+
+	for rows.Next() {
+		var date, transactionDate string
+		var price float64
+		
+		if err := rows.Scan(&date, &price, &transactionDate); err != nil {
+			continue
+		}
+		
+		// Get historical exchange rate for the transaction date
+		var historicalExchangeRate float64
+		err := db.QueryRow(`
+			SELECT price_avg 
+			FROM exchange_rates 
+			WHERE date_shamsi = ? OR date_shamsi = REPLACE(?, '/', '-') OR date_shamsi LIKE ?
+			ORDER BY date_gregorian DESC 
+			LIMIT 1
+		`, transactionDate, transactionDate, transactionDate+"%").Scan(&historicalExchangeRate)
+		
+		if err != nil {
+			// If no historical rate found, use current rate
+			historicalExchangeRate = currentExchangeRate
+		}
+		
+		// Convert to USD using historical exchange rate
+		priceUSD := price / historicalExchangeRate
+		
+		// Add data to Go ML predictor
+		if err := predictor.AddData(date, priceUSD); err == nil {
+			dataPointsCount++
+			// Track the latest actual price (first row is most recent)
+			if dataPointsCount == 1 {
+				latestActualPriceUSD = priceUSD
+			}
+		}
+	}
+
+	if dataPointsCount < 3 {
+		return nil, fmt.Errorf("insufficient data for ML prediction (need at least 3 data points, got %d)", dataPointsCount)
+	}
+
+	// Get predictions from Go ML predictor
+	result, err := predictor.Predict()
+	if err != nil || result == nil {
+		return nil, fmt.Errorf("failed to generate ML predictions: %v", err)
+	}
+
+	// Convert to Go structs
+	var individualPredictions []MLPrediction
+	for modelName, price := range result.IndividualPredictions {
+		individualPredictions = append(individualPredictions, MLPrediction{
+			ModelName: modelName,
+			PriceUSD:  price,
+		})
+	}
+
+	var ensemblePredictions []EnsemblePrediction
+	for method, price := range result.EnsemblePredictions {
+		ensemblePredictions = append(ensemblePredictions, EnsemblePrediction{
+			Method:   method,
+			PriceUSD: price,
+		})
+	}
+
+	return &ItemPrediction{
+		PartCode:              productCode,
+		IndividualPredictions: individualPredictions,
+		EnsemblePredictions:   ensemblePredictions,
+		RecommendedPriceUSD:   result.EnsemblePredictions["Median"], // Use median as recommended
+		LatestActualPriceUSD:  latestActualPriceUSD,
+		PredictionDate:        result.PredictionDate,
+		DataPointsCount:       dataPointsCount,
+	}, nil
+}
+
+// getMLPredictionHandler handles individual ML prediction requests
+func getMLPredictionHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		productCodeStr := c.Param("product_code")
+		productCode, err := strconv.Atoi(productCodeStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid product code"})
+			return
+		}
+
+		prediction, err := getMLPricePrediction(productCode, db)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusOK, prediction)
 	}
 }

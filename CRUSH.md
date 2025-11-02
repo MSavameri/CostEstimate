@@ -62,8 +62,17 @@ cd /home/mola/go/CostEstimate
 cd /home/mola/go/CostEstimate
 go build -o costestimate
 
-# Run the server
-go run main.go database.go models.go auth.go parts.go estimation.go routes.go
+# Run the server (include all files for ML integration)
+go run main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go
+```
+
+### ML Integration Setup
+```bash
+# Pure Go ML implementation - no Python dependencies required
+# Uses gonum.org/v1/gonum for statistical computing
+
+# Test ML integration
+go run main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go ml_predictor_go.go
 ```
 
 ### Frontend (React)
@@ -89,6 +98,7 @@ npm run build
 ### Parts Management
 - `GET /api/parts/search?q=query` - Search parts
 - `GET /api/parts/:product_code` - Get part details
+- `GET /api/parts/:product_code/ml-prediction` - Get ML price prediction for individual part
 - `GET /api/parts/hierarchy/:product_code` - Get part hierarchy
 
 ### Estimation Lists
@@ -121,7 +131,31 @@ The application uses the updated database schema with the following main tables:
 2. **Parts Browsing** - Search and view parts with hierarchical relationships
 3. **Estimation Lists** - Create and manage lists of parts for cost estimation
 4. **Cost Calculation** - Automatic price lookup from historical transactions
-5. **Responsive UI** - Modern React frontend with Tailwind CSS
+5. **ML Price Prediction** - Machine learning predictions using 6 models and ensemble methods
+6. **Responsive UI** - Modern React frontend with Tailwind CSS
+
+## ML Prediction Features
+
+### Machine Learning Models (Pure Go Implementation)
+- **Linear Regression** - Statistical linear model using gonum
+- **Moving Average** - Simple moving average of recent prices
+- **Exponential Smoothing** - Weighted moving average with decay
+- **Median** - Robust median-based prediction
+- **Weighted Average** - Weighted by recency
+- **Trend** - Linear trend projection
+
+### Ensemble Methods
+- **Mean** - Average of all individual predictions
+- **Median** - Median of all individual predictions
+- **Weighted** - Weighted average favoring more stable models
+- **Trimmed Mean** - Mean excluding outliers
+
+### Integration Details
+- ML predictions automatically generated for items with ≥3 historical transactions
+- Individual ML buttons for each table row in Estimation Results
+- Individual model predictions displayed for transparency
+- Graceful fallback to latest actual price when ML predictions fail
+- Pure Go implementation using gonum library (no Python dependencies)
 
 ## Development Notes
 
@@ -132,3 +166,5 @@ The application uses the updated database schema with the following main tables:
 - Database tables are created automatically on first run
 - Default admin user created on first run: username='admin', password='admin'
 - Database migrated from old schema to new schema with updated field names
+- ML predictions use pure Go implementation with gonum library (no Python dependencies)
+- ML integration tested and verified - see `ml_predictor_go.go` for implementation

@@ -41,6 +41,26 @@ interface EstimationItem {
   notes: string
 }
 
+interface MLPrediction {
+  model_name: string
+  price_usd: number
+}
+
+interface EnsemblePrediction {
+  method: string
+  price_usd: number
+}
+
+interface ItemPrediction {
+  part_code: string
+  individual_predictions: MLPrediction[]
+  ensemble_predictions: EnsemblePrediction[]
+  recommended_price_usd: number
+  latest_actual_price_usd: number
+  prediction_date: string
+  data_points_count: number
+}
+
 interface EstimationResult {
   list_id: number
   total_cost_irr: number
@@ -58,6 +78,7 @@ interface EstimationResult {
     total_price_usd: number
     price_source: string
   }>
+  predictions?: ItemPrediction[]
 }
 
 interface PriceHistory {
@@ -397,6 +418,9 @@ const Estimation: React.FC = () => {
   const [priceHistory, setPriceHistory] = useState<PriceHistory | null>(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [showChartModal, setShowChartModal] = useState(false)
+  const [mlPredictionData, setMlPredictionData] = useState<ItemPrediction | null>(null)
+  const [showMLDialog, setShowMLDialog] = useState(false)
+  const [mlLoading, setMlLoading] = useState(false)
 
   // Function to parse YYYY-MM-DD format dates (standard ISO format)
   const parseDate = (dateStr: string) => {
@@ -583,6 +607,19 @@ const Estimation: React.FC = () => {
       setError(err.response?.data?.error || 'Calculation failed')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const showMLPrediction = async (partCode: string) => {
+    setMlLoading(true)
+    try {
+      const response = await api.get(`/parts/${partCode}/ml-prediction`)
+      setMlPredictionData(response.data)
+      setShowMLDialog(true)
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to load ML prediction')
+    } finally {
+      setMlLoading(false)
     }
   }
 
@@ -785,45 +822,130 @@ const Estimation: React.FC = () => {
                       <div className="grid grid-cols-12 gap-4 text-sm font-medium text-gray-700">
                         <div className="col-span-2">Part Code</div>
                         <div className="col-span-3">Description</div>
-                        <div className="col-span-1">Qty</div>
-                        <div className="col-span-3">Unit Price</div>
-                        <div className="col-span-3">Total</div>
+                        <div className="col-span-1 text-center">Qty</div>
+                        <div className="col-span-2">Unit Price</div>
+                        <div className="col-span-2">Total</div>
+                        <div className="col-span-1">ML</div>
                       </div>
                     </div>
                     <div className="divide-y divide-gray-200">
                       {calculationResult.items && calculationResult.items.map((item, index) => (
                         <div key={index} className="px-4 py-3">
-                          <div className="grid grid-cols-12 gap-4 text-sm">
+                          <div className="grid grid-cols-12 gap-4 text-sm items-center">
+                            {/* Part Code */}
                             <div className="col-span-2 font-medium text-gray-900">
                               {item.part_code}
                             </div>
+                            
+                            {/* Description */}
                             <div className="col-span-3 text-gray-600">
                               {item.description}
                             </div>
-                            <div className="col-span-1 text-gray-900">
+                            
+                            {/* Quantity */}
+                            <div className="col-span-1 text-gray-900 text-center">
                               {item.quantity}
                             </div>
-                            <div className="col-span-3">
-                              <div className="text-gray-900">
+                            
+                            {/* Unit Price */}
+                            <div className="col-span-2">
+                              <div className="text-gray-900 text-sm">
                                 ${item.unit_price_usd.toFixed(2)} USD
                               </div>
                               <div className="text-xs text-gray-500">
                                 {item.unit_price_irr.toLocaleString()} IRR
                               </div>
+                              {item.price_source && (
+                                <div className="text-xs text-blue-600 mt-1 truncate" title={item.price_source}>
+                                  {item.price_source}
+                                </div>
+                              )}
                             </div>
-                            <div className="col-span-3">
-                              <div className="font-medium text-gray-900">
+                            
+                            {/* Total */}
+                            <div className="col-span-2">
+                              <div className="font-medium text-gray-900 text-sm">
                                 ${item.total_price_usd.toFixed(2)} USD
                               </div>
                               <div className="text-xs text-gray-500">
                                 {item.total_price_irr.toLocaleString()} IRR
                               </div>
                             </div>
+                            
+                            {/* ML Button */}
+                            <div className="col-span-1 flex items-center justify-center">
+                              <button
+                                onClick={() => showMLPrediction(item.part_code)}
+                                className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
+                                title="Show ML Price Prediction"
+                              >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                </svg>
+                              </button>
+                            </div>
                           </div>
                         </div>
                       ))}
                     </div>
                   </div>
+
+                  {/* ML Predictions */}
+                  {calculationResult.predictions && calculationResult.predictions.length > 0 && (
+                    <div className="mt-6">
+                      <h4 className="text-lg font-semibold text-gray-900 mb-4">Machine Learning Price Predictions</h4>
+                      <div className="space-y-4">
+                        {calculationResult.predictions.map((prediction, index) => (
+                          <div key={index} className="border border-blue-200 rounded-lg p-4 bg-blue-50">
+                            <div className="flex justify-between items-start mb-3">
+                              <div>
+                                <h5 className="font-medium text-gray-900">Part {prediction.part_code}</h5>
+                                <div className="text-sm text-gray-600">
+                                  Based on {prediction.data_points_count} historical data points
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <div className="text-lg font-bold text-green-700">
+                                  Recommended: ${prediction.recommended_price_usd.toFixed(2)} USD
+                                </div>
+                                <div className="text-sm text-gray-600">
+                                  Latest: ${prediction.latest_actual_price_usd.toFixed(2)} USD
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <h6 className="font-medium text-gray-700 mb-2">Individual Models</h6>
+                                <div className="space-y-1 text-sm">
+                                  {prediction.individual_predictions.map((model, idx) => (
+                                    <div key={idx} className="flex justify-between">
+                                      <span className="text-gray-600">{model.model_name}</span>
+                                      <span className="font-medium">${model.price_usd.toFixed(2)}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                              <div>
+                                <h6 className="font-medium text-gray-700 mb-2">Ensemble Methods</h6>
+                                <div className="space-y-1 text-sm">
+                                  {prediction.ensemble_predictions.map((ensemble, idx) => (
+                                    <div key={idx} className="flex justify-between">
+                                      <span className="text-gray-600">{ensemble.method}</span>
+                                      <span className="font-medium">${ensemble.price_usd.toFixed(2)}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="text-xs text-gray-500 mt-2">
+                              Predicted on: {prediction.prediction_date}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1058,6 +1180,109 @@ const Estimation: React.FC = () => {
                   />
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ML Prediction Dialog */}
+      {showMLDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-4xl rounded-lg shadow-xl">
+            {/* Modal Header */}
+            <div className="flex justify-between items-center p-6 border-b border-gray-200">
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">Machine Learning Price Prediction</h2>
+                {mlPredictionData && (
+                  <p className="text-gray-600 mt-1 text-sm">
+                    Part {mlPredictionData.part_code} - Based on {mlPredictionData.data_points_count} historical data points
+                  </p>
+                )}
+              </div>
+              <button
+                onClick={() => setShowMLDialog(false)}
+                className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
+                title="Close dialog"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            
+            {/* Modal Body */}
+            <div className="p-6">
+              {mlLoading ? (
+                <div className="flex items-center justify-center h-32">
+                  <div className="text-center">
+                    <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+                    <div className="text-sm text-gray-500 mt-2">Loading ML prediction...</div>
+                  </div>
+                </div>
+              ) : mlPredictionData ? (
+                <div className="space-y-4">
+                  {/* Summary */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                      <div className="text-sm font-semibold text-green-800 mb-1">Recommended Price</div>
+                      <div className="text-xl font-bold text-green-900">
+                        ${mlPredictionData.recommended_price_usd.toFixed(2)} USD
+                      </div>
+                    </div>
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                      <div className="text-sm font-semibold text-blue-800 mb-1">Latest Actual Price</div>
+                      <div className="text-lg font-bold text-blue-900">
+                        ${mlPredictionData.latest_actual_price_usd.toFixed(2)} USD
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Individual Models */}
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-3">Individual Model Predictions</h3>
+                    <div className="grid grid-cols-2 gap-3">
+                      {mlPredictionData.individual_predictions.map((model, index) => (
+                        <div key={index} className="border border-gray-200 rounded-lg p-3">
+                          <div className="flex justify-between items-center">
+                            <span className="font-medium text-gray-900 text-sm">{model.model_name}</span>
+                            <span className="font-bold text-indigo-600">
+                              ${model.price_usd.toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Ensemble Methods */}
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-3">Ensemble Method Predictions</h3>
+                    <div className="grid grid-cols-2 gap-3">
+                      {mlPredictionData.ensemble_predictions.map((ensemble, index) => (
+                        <div key={index} className="border border-gray-200 rounded-lg p-3">
+                          <div className="flex justify-between items-center">
+                            <span className="font-medium text-gray-900 text-sm">{ensemble.method}</span>
+                            <span className="font-bold text-green-600">
+                              ${ensemble.price_usd.toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-gray-500 text-center pt-2">
+                    Predicted on: {mlPredictionData.prediction_date}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center h-32">
+                  <div className="text-center text-gray-500">
+                    <div className="text-sm font-medium mb-1">No Prediction Data</div>
+                    <div className="text-xs">Unable to load ML prediction data.</div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
