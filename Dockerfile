@@ -35,7 +35,7 @@ RUN go mod download
 COPY *.go ./
 
 # Build the application with CGO enabled for sqlite3
-RUN CGO_ENABLED=1 GOOS=linux go build -o costestimate main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go
+RUN CGO_ENABLED=1 GOOS=linux go build -o costestimate .
 
 # Stage 3: Final runtime image
 FROM alpine:latest
@@ -51,11 +51,15 @@ WORKDIR /app
 # Copy the binary from backend-builder
 COPY --from=backend-builder /app/costestimate .
 
-# Copy static files from frontend-builder
-COPY --from=frontend-builder /app/static ./static
+# Create static directory and copy frontend files
+RUN mkdir -p static
+COPY --from=frontend-builder /app/frontend/dist ./static
 
-# Copy database file
-COPY purchase_data.db ./
+# Create data directory for database
+RUN mkdir -p data
+
+# Copy database file (optional - can be mounted via volume)
+COPY purchase_data.db ./data/
 
 # Create non-root user for security
 RUN addgroup -g 1001 -S appgroup && \
