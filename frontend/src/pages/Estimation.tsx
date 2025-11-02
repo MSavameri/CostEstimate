@@ -879,16 +879,27 @@ const Estimation: React.FC = () => {
                         parseDate(item.date).toLocaleDateString('en-US'),
                         item.purchase_date_shamsi || '',
                         item.date_shamsi,
-                        item.price.toLocaleString(),
+                        item.price, // Use raw number instead of formatted string
                         (item.price / item.exchange_rate).toFixed(2),
                         item.quantity,
                         item.transaction_type,
-                        item.exchange_rate.toLocaleString()
+                        item.exchange_rate
                       ])
                       
+                      // Proper CSV escaping
+                      const escapeCSV = (value: any) => {
+                        if (value === null || value === undefined) return ''
+                        const stringValue = String(value)
+                        // Escape quotes and wrap in quotes if contains comma, quote, or newline
+                        if (stringValue.includes(',') || stringValue.includes('"') || stringValue.includes('\n')) {
+                          return '"' + stringValue.replace(/"/g, '""') + '"'
+                        }
+                        return stringValue
+                      }
+                      
                       const csvContent = [
-                        headers.join(','),
-                        ...csvData.map(row => row.join(','))
+                        headers.map(escapeCSV).join(','),
+                        ...csvData.map(row => row.map(escapeCSV).join(','))
                       ].join('\n')
                       
                       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
@@ -984,16 +995,27 @@ const Estimation: React.FC = () => {
                         parseDate(item.date).toLocaleDateString('en-US'),
                         item.purchase_date_shamsi || '',
                         item.date_shamsi,
-                        item.price.toLocaleString(),
+                        item.price, // Use raw number instead of formatted string
                         (item.price / item.exchange_rate).toFixed(2),
                         item.quantity,
                         item.transaction_type,
-                        item.exchange_rate.toLocaleString()
+                        item.exchange_rate
                       ])
                       
+                      // Proper CSV escaping
+                      const escapeCSV = (value: any) => {
+                        if (value === null || value === undefined) return ''
+                        const stringValue = String(value)
+                        // Escape quotes and wrap in quotes if contains comma, quote, or newline
+                        if (stringValue.includes(',') || stringValue.includes('"') || stringValue.includes('\n')) {
+                          return '"' + stringValue.replace(/"/g, '""') + '"'
+                        }
+                        return stringValue
+                      }
+                      
                       const csvContent = [
-                        headers.join(','),
-                        ...csvData.map(row => row.join(','))
+                        headers.map(escapeCSV).join(','),
+                        ...csvData.map(row => row.map(escapeCSV).join(','))
                       ].join('\n')
                       
                       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
