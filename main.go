@@ -50,6 +50,22 @@ func main() {
 	}
 	defer db.Close()
 
+	// Initialize embedding service
+	err = InitializeEmbeddingService(db)
+	if err != nil {
+		log.Printf("Warning: Failed to initialize embedding service: %v", err)
+	} else {
+		log.Println("Embedding service initialized successfully")
+	}
+
+	// Initialize Go vectors service
+	err = InitializeGoVectorService(db)
+	if err != nil {
+		log.Printf("Warning: Failed to initialize Go vectors service: %v", err)
+	} else {
+		log.Println("Go vectors service initialized successfully")
+	}
+
 	// Setup API routes
 	setupRoutes(r, db)
 

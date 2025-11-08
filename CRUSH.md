@@ -10,11 +10,18 @@ CostEstimate/
 ├── parts.go                # Parts management handlers
 ├── estimation.go           # Estimation list handlers
 ├── routes.go               # Route definitions
+├── embeddings.go           # SQLite-based embedding functionality
+├── faiss_embeddings.go     # Faiss-based embedding functionality
 ├── go.mod                  # Go module dependencies
 ├── purchase_data.db        # SQLite database (updated schema)
 ├── CRUSH.md                # This file
 ├── README.md               # Project documentation
+├── RAG_SETUP.md            # RAG search setup guide
+├── setup_faiss.sh          # Faiss Python dependencies setup
 ├── start.sh                # Startup script
+├── faiss_data/             # Faiss data and Python scripts
+│   ├── requirements.txt      # Python dependencies
+│   └── faiss_manager.py   # Python Faiss management script
 └── frontend/               # React frontend
     ├── package.json
     ├── vite.config.ts
@@ -41,7 +48,9 @@ CostEstimate/
                 ├── Dashboard.tsx
                 ├── Estimation.tsx
                 ├── ExchangeRates.tsx
-                └── Parts.tsx
+                ├── Parts.tsx
+                ├── RAGSearch.tsx
+                └── EmbeddingManagement.tsx
 ```
 
 ## Development Commands
@@ -54,16 +63,30 @@ cd /home/mola/go/CostEstimate
 
 # Run the application
 ./costestimate
+
+# Verify build
+./verify_build.sh
 ```
 
 ### Backend (Go)
 ```bash
 # Build the application
 cd /home/mola/go/CostEstimate
-go build -o costestimate
+go build -o costestimate main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go ml_predictor_go.go embeddings.go go_vectors.go
 
-# Run the server (include all files for ML integration)
-go run main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go
+# Run the server (include all files for ML integration and RAG search)
+go run main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go ml_predictor_go.go embeddings.go go_vectors.go
+```
+
+### RAG Search Setup
+```bash
+# Optimized Go vector embeddings (recommended)
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull deepseek-r1:latest
+./costestimate
+
+# Legacy SQLite embeddings (fallback)
+./costestimate
 ```
 
 ### ML Integration Setup
@@ -101,6 +124,17 @@ npm run build
 - `GET /api/parts/:product_code/ml-prediction` - Get ML price prediction for individual part
 - `GET /api/parts/hierarchy/:product_code` - Get part hierarchy
 
+### RAG Search
+- `POST /api/rag/search` - Search parts using semantic similarity (SQLite fallback)
+- `POST /api/rag/search-go` - Search parts using optimized Go vectors (recommended)
+- `GET /api/embeddings/stats` - Get SQLite embedding statistics
+- `GET /api/go-vectors/stats` - Get Go vector statistics
+- `POST /api/admin/go-vectors/create` - Create optimized Go vector embeddings (admin only)
+- `DELETE /api/admin/go-vectors/delete` - Delete Go vector embeddings (admin only)
+- `POST /api/admin/ollama/test` - Test Ollama connection (admin only)
+- `GET /api/admin/ollama/models` - Get available Ollama models (admin only)
+- `POST /api/admin/ollama/pull` - Pull Ollama model (admin only)
+
 ### Estimation Lists
 - `GET /api/estimations` - Get user's lists (protected)
 - `POST /api/estimations` - Create new list (protected)
@@ -124,6 +158,7 @@ The application uses the updated database schema with the following main tables:
 - `issue_date` → `request_date_gregorian`
 - `issue_date_shamsi` → `request_date_shamsi`
 - All inventory transaction fields updated to match new schema
+- `embeddings` table added for RAG search functionality
 
 ## Key Features Implemented
 
@@ -132,7 +167,52 @@ The application uses the updated database schema with the following main tables:
 3. **Estimation Lists** - Create and manage lists of parts for cost estimation
 4. **Cost Calculation** - Automatic price lookup from historical transactions
 5. **ML Price Prediction** - Machine learning predictions using 6 models and ensemble methods
-6. **Responsive UI** - Modern React frontend with Tailwind CSS
+6. **RAG Search** - AI-powered semantic search using optimized Go vectors
+7. **Responsive UI** - Modern React frontend with Tailwind CSS
+
+## RAG Search Features
+
+### Optimized Pure Go Vector System
+- **Batch Processing**: Generates embeddings in configurable batches (default 50) for improved performance
+- **In-Memory Vector Index**: Fast cosine similarity search using gonum library
+- **Thread-Safe Operations**: Mutex-protected concurrent access to vector index
+- **Persistent Storage**: Automatic saving/loading of vector index to/from binary file (similar to Faiss)
+- **No External Dependencies**: Pure Go implementation using gonum for mathematical operations
+- **Optimized Search**: Efficient similarity search with configurable top-K and threshold
+
+### Vector Index Features
+- **Binary Storage**: Custom binary format similar to Faiss (.bin files)
+- **Dimensional Support**: Automatically detects and adapts to embedding dimensions
+- **Memory Efficient**: Estimates and reports memory usage
+- **Persistent Cache**: Saves vector index to `go_vector_index.bin` for fast startup
+- **Fallback Support**: Graceful degradation to SQLite embeddings if needed
+- **Performance Monitoring**: Built-in statistics and performance metrics
+
+### Batch Processing Benefits
+- **Improved Performance**: Processes embeddings in configurable batches (default 50 items)
+- **Concurrent Generation**: Parallel embedding generation within batches
+- **Rate Limiting**: Built-in delays to prevent overwhelming Ollama service
+- **Error Resilience**: Continues processing even if individual embeddings fail
+- **Memory Management**: Efficient memory usage for large datasets
+
+## RAG Search Features
+
+### Model Management
+- **Database-driven model selection** - Model is read from database embeddings (read-only in UI)
+- **No default models** - Must be selected from Admin Panel > Embedding Management
+- **Automatic model usage** - RAG search automatically uses the model that was used to build embeddings
+- **Model validation** - Searches are blocked until embeddings are created with a selected model
+
+### User Interface
+- **Model display (read-only)** - Shows the model stored in database from embedding creation
+- **Admin Panel model selection** - "Select Model for Embeddings" combobox in Admin Panel
+- **Validation feedback** - Clear error messages when embeddings don't exist
+
+### Search Workflow
+1. **Admin creates embeddings** with selected model via Admin Panel > Embedding Management
+2. **Model stored in database** along with vector index
+3. **RAG Search page shows model** as read-only field from database
+4. **Searches automatically use** the stored model for consistent results
 
 ## ML Prediction Features
 
@@ -160,6 +240,31 @@ The application uses the updated database schema with the following main tables:
 - Graceful fallback to latest actual price when ML predictions fail
 - Pure Go implementation using gonum library (no Python dependencies)
 
+## RAG Search Features
+
+### Embedding Generation
+- **Ollama Integration** - Uses local Ollama API for text embeddings
+- **Model Support** - Configurable model (default: deepseek-r1:latest)
+- **Batch Processing** - Efficient bulk embedding generation
+- **Memory Caching** - Fast in-memory similarity search
+- **Database Storage** - Persistent embedding storage in SQLite
+
+### Search Capabilities
+- **Semantic Search** - Natural language queries with semantic understanding
+- **Similarity Scoring** - Cosine similarity with configurable threshold
+- **Top-K Results** - Configurable number of search results
+- **Real-time Search** - Fast search performance with cached embeddings
+- **Statistics Dashboard** - Embedding coverage and system metrics
+
+### Integration Details
+- Embeddings generated for all parts in the database
+- Search API available for integration with other systems
+- Admin interface for embedding management
+- Graceful handling of missing embeddings
+- Comprehensive error handling and logging
+- Model selection and Ollama connection testing
+- Optimized Go vector backend with batch processing (no Python dependencies)
+
 ## Development Notes
 
 - Backend runs on port 8888
@@ -171,3 +276,28 @@ The application uses the updated database schema with the following main tables:
 - Database migrated from old schema to new schema with updated field names
 - ML predictions use pure Go implementation with gonum library (no Python dependencies)
 - ML integration tested and verified - see `ml_predictor_go.go` for implementation
+- RAG search requires embeddings to be created from Admin Panel first
+- Model selection required - no default models configured
+- RAG search automatically uses the model stored in database embeddings
+- Optimized Go vector system with batch processing and persistent storage
+- No Python dependencies required for ML or RAG search functionality
+- Modern admin panel with left sidebar navigation and tab-based interface
+
+## Admin Panel Features
+
+### Navigation Structure
+- **Left Sidebar Navigation** - Modern tab-based interface
+- **User Management (Default)** - Complete user administration with tabs
+- **Embedding Management** - Integrated AI/ML model management
+
+### User Management
+- **View Users Tab** - List all users with roles and creation dates
+- **Add User Tab** - Create new users with username, email, password, role
+- **Update User Tab** - Modify existing user details
+- **Role-based Access** - Admin vs User roles with different permissions
+
+### Embedding Management
+- **Overview Tab** - Statistics dashboard showing embedding coverage and configuration
+- **Create Embeddings Tab** - Model selection and embedding creation interface
+- **Ollama Models Tab** - Available models management and pulling interface
+- **Model Selection** - Persian embeddings support with multiple model options

@@ -20,6 +20,12 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		public.GET("/parts/:product_code/ml-prediction", getMLPredictionHandler(db))
 		public.GET("/parts/hierarchy/:product_code", getPartHierarchyHandler(db))
 		
+		// RAG Search endpoints
+		public.POST("/rag/search", ragSearchHandler)
+		public.POST("/rag/search-go", ragSearchGoHandler)
+		public.GET("/embeddings/stats", embeddingStatsHandler)
+		public.GET("/go-vectors/stats", goVectorsStatsHandler)
+		
 		// Exchange Rates (public - display only)
 		public.GET("/exchange-rates", getExchangeRatesHandler(db))
 		public.GET("/exchange-rates/stats", getExchangeRateStatsHandler(db))
@@ -64,6 +70,20 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		admin.POST("/users", createUserHandler(db))
 		admin.PUT("/users/:id", updateUserHandler(db))
 		admin.DELETE("/users/:id", deleteUserHandler(db))
+		
+		// Embedding management
+		admin.POST("/embeddings/create", createEmbeddingsHandler)
+		admin.POST("/embeddings/create-enhanced", createEmbeddingsEnhancedHandler)
+		admin.DELETE("/embeddings/delete", deleteEmbeddingsHandler)
+		
+		// Go vectors embedding management
+		admin.POST("/go-vectors/create", createGoVectorsHandler)
+		admin.DELETE("/go-vectors/delete", deleteGoVectorsHandler)
+		
+		// Ollama management
+		admin.POST("/ollama/test", testOllamaConnectionHandler)
+		admin.GET("/ollama/models", getOllamaModelsHandler)
+		admin.POST("/ollama/pull", pullOllamaModelHandler)
 	}
 
 	// Health check

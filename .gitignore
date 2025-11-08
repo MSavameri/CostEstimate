@@ -24,6 +24,10 @@ go.work
 *.sqlite3
 purchase_data.db
 
+# Vector index files
+go_vector_index.bin
+*.bin
+
 # Static build files
 static/
 !static/.gitkeep

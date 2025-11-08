@@ -19,7 +19,7 @@ fi
 # Build backend
 echo "Building Go backend..."
 cd /home/mola/go/CostEstimate
-go build -o costestimate
+go build -o costestimate main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go ml_predictor_go.go embeddings.go go_vectors.go
 
 if [ $? -eq 0 ]; then
     echo "Backend build successful!"

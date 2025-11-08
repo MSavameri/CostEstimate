@@ -9,6 +9,7 @@ import Estimation from './pages/Estimation'
 import Parts from './pages/Parts'
 import ExchangeRates from './pages/ExchangeRates'
 import Admin from './pages/Admin'
+import RAGSearch from './pages/RAGSearch'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -83,6 +84,13 @@ function AppRoutes() {
         <ProtectedRoute>
           <Layout>
             <ExchangeRates />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      <Route path="/rag-search" element={
+        <ProtectedRoute>
+          <Layout>
+            <RAGSearch />
           </Layout>
         </ProtectedRoute>
       } />

@@ -10,6 +10,7 @@ const Header: React.FC = () => {
     { name: 'Dashboard', href: '/', current: location.pathname === '/' },
     { name: 'Estimation', href: '/estimation', current: location.pathname === '/estimation' },
     { name: 'Parts', href: '/parts', current: location.pathname === '/parts' },
+    { name: 'RAG Search', href: '/rag-search', current: location.pathname === '/rag-search' },
     { name: 'Exchange Rates', href: '/exchange-rates', current: location.pathname === '/exchange-rates' },
     ...(user?.role === 'admin' ? [{ name: 'Admin Panel', href: '/admin', current: location.pathname === '/admin' }] : []),
   ]
