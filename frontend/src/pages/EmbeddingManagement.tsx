@@ -63,6 +63,7 @@ const EmbeddingManagement: React.FC = () => {
   };
 
   const fetchAvailableModels = async () => {
+    console.log('Fetching available models...');
     try {
       const response = await fetch('/api/admin/ollama/models', {
         headers: {
@@ -75,6 +76,9 @@ const EmbeddingManagement: React.FC = () => {
         const data = await response.json();
         console.log('Available models:', data.models);
         setAvailableModels(data.models || []);
+        
+        // Log the count and names for debugging
+        console.log(`Found ${data.models?.length || 0} models:`, data.models?.map((m: any) => m.name).join(', '));
       } else {
         const error = await response.json();
         console.error('Failed to fetch models:', error);
@@ -229,8 +233,9 @@ const EmbeddingManagement: React.FC = () => {
       });
 
       if (response.ok) {
-        alert(`Model "${modelName}" pulled successfully!`);
-        await fetchAvailableModels();
+        alert(`Model "${modelName}" pull initiated! Please wait for download to complete, then refresh the model list.`);
+        // Don't immediately refresh models as they might still be downloading
+        // User can manually refresh when download is complete
       } else {
         const error = await response.json();
         alert('Failed to pull model: ' + error.error);
@@ -342,50 +347,93 @@ const EmbeddingManagement: React.FC = () => {
 
       {/* Model Selection */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8">
-        <h2 className="text-xl font-semibold text-gray-900 mb-4 flex items-center gap-2">
-          <Brain className="w-5 h-5" />
-          Model Selection
-        </h2>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-xl font-semibold text-gray-900 flex items-center gap-2">
+            <Brain className="w-5 h-5" />
+            Model Selection
+          </h2>
+          <button
+            onClick={() => {
+              console.log('Header refresh button clicked, fetching models...');
+              fetchAvailableModels();
+            }}
+            disabled={loading}
+            className="px-3 py-1 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1"
+            title="Refresh model list"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Refresh Models</span>
+          </button>
+        </div>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Select Model for Embeddings
+              <span className="ml-2 text-xs text-gray-500">({availableModels.length} models available)</span>
             </label>
-            <select
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-            >
-              <option value="">Select a model...</option>
-              {availableModels.map((model) => (
-                <option key={model.name} value={model.name}>
-                  {model.name} ({(model.size / 1024 / 1024 / 1024).toFixed(1)}GB)
-                </option>
-              ))}
-            </select>
+            <div className="flex gap-2">
+              <select
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+              >
+                <option value="">Select a model...</option>
+                {availableModels.map((model) => (
+                  <option key={model.name} value={model.name}>
+                    {model.name} ({(model.size / 1024 / 1024 / 1024).toFixed(1)}GB)
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => {
+                  console.log('Refresh button clicked, fetching models...');
+                  fetchAvailableModels();
+                }}
+                disabled={loading}
+                className="px-3 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors disabled:opacity-50 flex items-center gap-1"
+                title="Refresh model list"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span className="text-sm">Refresh</span>
+              </button>
+            </div>
           </div>
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Pull Additional Models
+              Available Models
+              <span className="ml-2 text-xs text-gray-500">({availableModels.length} models)</span>
             </label>
             <div className="flex gap-2">
               <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) {
+                    console.log('Model selected for management:', e.target.value);
+                    // This could be used for model management actions
+                    pullModel(e.target.value);
+                  }
+                }}
                 className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                 disabled={loading}
               >
-                <option value="">Select model to pull...</option>
-                <option value="aligh4699/heydariAI-persian-embeddings:latest">aligh4699/heydariAI-persian-embeddings:latest</option>
-                <option value="deepseek-r1:latest">deepseek-r1:latest</option>
-                <option value="llama2:latest">llama2:latest</option>
-                <option value="mistral:latest">mistral:latest</option>
-                <option value="codellama:latest">codellama:latest</option>
+                <option value="">Select a model to manage...</option>
+                {availableModels.map((model) => (
+                  <option key={model.name} value={model.name}>
+                    {model.name} ({(model.size / 1024 / 1024 / 1024).toFixed(1)}GB)
+                  </option>
+                ))}
               </select>
               <button
                 onClick={() => {
-                  const select = document.querySelector('select[disabled]') as HTMLSelectElement;
-                  if (select?.value) pullModel(select.value);
+                  const select = document.querySelector('select:not([disabled])') as HTMLSelectElement;
+                  if (select?.value && select.value !== "") {
+                    console.log('Manage button clicked, value:', select.value);
+                    pullModel(select.value);
+                    // Reset select to placeholder
+                    select.value = "";
+                  }
                 }}
                 disabled={loading}
                 className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
@@ -393,6 +441,9 @@ const EmbeddingManagement: React.FC = () => {
                 Pull
               </button>
             </div>
+            <p className="mt-1 text-xs text-gray-500">
+              Use this dropdown to pull additional models. Click refresh to update the list after pulling new models.
+            </p>
           </div>
         </div>
       </div>

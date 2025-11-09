@@ -660,19 +660,35 @@ const Admin: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700">Select Model for Embeddings</label>
-                      <select
-                        value={selectedModel}
-                        onChange={(e) => setSelectedModel(e.target.value)}
-                        className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">Select a model...</option>
-                        <option value="aligh4699/heydariAI-persian-embeddings:latest">aligh4699/heydariAI-persian-embeddings:latest (Persian)</option>
-                        <option value="deepseek-r1:latest">deepseek-r1:latest (English/Chinese)</option>
-                        <option value="llama2:latest">llama2:latest (English)</option>
-                        <option value="mistral:latest">mistral:latest (English)</option>
-                        <option value="codellama:latest">codellama:latest (Code)</option>
-                      </select>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Select Model for Embeddings
+                        <span className="ml-2 text-xs text-gray-500">({availableModels.length} models available)</span>
+                      </label>
+                      <div className="flex gap-2 mt-1">
+                        <select
+                          value={selectedModel}
+                          onChange={(e) => setSelectedModel(e.target.value)}
+                          className="flex-1 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                        >
+                          <option value="">Select a model...</option>
+                          {availableModels.map((model) => (
+                            <option key={model.name} value={model.name}>
+                              {model.name} ({(model.size / 1024 / 1024 / 1024).toFixed(1)}GB)
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          onClick={() => {
+                            console.log('Admin refresh models clicked');
+                            fetchAvailableModels();
+                          }}
+                          disabled={testConnectionLoading}
+                          className="px-3 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500 disabled:opacity-50"
+                          title="Refresh model list"
+                        >
+                          ↻
+                        </button>
+                      </div>
                     </div>
                     <div className="flex gap-4">
                       <button
@@ -703,7 +719,19 @@ const Admin: React.FC = () => {
               {activeEmbeddingTab === 'models' && (
                 <div className="space-y-6">
                   <div className="bg-white shadow rounded-lg p-6">
-                    <h3 className="text-lg font-medium mb-4">Available Ollama Models</h3>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-lg font-medium">Available Ollama Models</h3>
+                      <button
+                        onClick={() => {
+                          console.log('Models tab refresh clicked');
+                          fetchAvailableModels();
+                        }}
+                        disabled={testConnectionLoading}
+                        className="px-3 py-1 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                      >
+                        Refresh Models
+                      </button>
+                    </div>
                     {availableModels.length > 0 ? (
                       <div className="space-y-3">
                         {availableModels.map((model) => (
