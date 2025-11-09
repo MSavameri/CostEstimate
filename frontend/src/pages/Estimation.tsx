@@ -411,6 +411,9 @@ const Estimation: React.FC = () => {
   const [newListName, setNewListName] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<any[]>([])
+  const [searchMode, setSearchMode] = useState<'normal' | 'ai'>('normal')
+  const [aiSearchResults, setAiSearchResults] = useState<any[]>([])
+  const [aiSearchLoading, setAiSearchLoading] = useState(false)
   const [loading, setLoading] = useState(false)
   const [listsLoading, setListsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -488,15 +491,62 @@ const Estimation: React.FC = () => {
   const searchParts = async (query: string) => {
     if (!query.trim()) {
       setSearchResults([])
+      setAiSearchResults([])
       return
     }
 
-    try {
-      const response = await api.get(`/parts/search?q=${encodeURIComponent(query)}`)
-      setSearchResults(response.data || [])
-    } catch (err: any) {
-      setError('Search failed')
-      setSearchResults([])
+    if (searchMode === 'ai') {
+      // AI-powered RAG search
+      setAiSearchLoading(true)
+      try {
+        // Use Go vectors if available, then fallback to SQLite
+        let endpoint = '/api/rag/search'
+        try {
+          await fetch('/api/go-vectors/stats')
+          endpoint = '/api/rag/search-go'
+        } catch (error) {
+          // Fallback to SQLite
+        }
+
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            query,
+            top_k: 10,
+            threshold: 0.5,
+          }),
+        })
+
+        if (response.ok) {
+          const data = await response.json()
+          setAiSearchResults(data.results || [])
+          setSearchResults([])
+        } else {
+          const error = await response.json()
+          alert('AI search failed: ' + error.error)
+          setAiSearchResults([])
+        }
+      } catch (error) {
+        console.error('AI search failed:', error)
+        alert('AI search failed. Please check if embeddings are created.')
+        setAiSearchResults([])
+      } finally {
+        setAiSearchLoading(false)
+      }
+    } else {
+      // Normal search
+      try {
+        const response = await api.get(`/parts/search?q=${encodeURIComponent(query)}`)
+        setSearchResults(response.data || [])
+        setAiSearchResults([])
+      } catch (err: any) {
+        setError('Search failed')
+        setSearchResults([])
+        setAiSearchResults([])
+      }
     }
   }
 
@@ -746,15 +796,61 @@ const Estimation: React.FC = () => {
               {/* Add Parts */}
               <div className="mb-6">
                 <h3 className="text-lg font-medium text-gray-900 mb-3">Add Parts</h3>
-                <input
-                  type="text"
-                  placeholder="Search by MESC code or description..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
+                
+                {/* Search Mode Toggle */}
+                <div className="flex gap-2 mb-3">
+                  <button
+                    onClick={() => setSearchMode('normal')}
+                    className={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+                      searchMode === 'normal' 
+                        ? 'bg-blue-600 text-white' 
+                        : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                    }`}
+                  >
+                    Normal Search
+                  </button>
+                  <button
+                    onClick={() => setSearchMode('ai')}
+                    className={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+                      searchMode === 'ai' 
+                        ? 'bg-blue-600 text-white' 
+                        : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                    }`}
+                  >
+                    AI Search
+                  </button>
+                </div>
 
-                {searchResults && searchResults.length > 0 && (
+                {/* Search Input */}
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder={
+                      searchMode === 'normal' 
+                        ? "Search by product code or description..." 
+                        : "Describe the part you're looking for..."
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                  {(loading || aiSearchLoading) && (
+                    <div className="absolute right-3 top-2.5">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Loading Indicator */}
+                {aiSearchLoading && (
+                  <div className="mt-2 text-sm text-blue-600 flex items-center">
+                    <div className="animate-spin rounded-full h-3 w-3 border-b border-blue-600 mr-2"></div>
+                    AI searching...
+                  </div>
+                )}
+
+                {/* Normal Search Results */}
+                {searchMode === 'normal' && searchResults && searchResults.length > 0 && (
                   <div className="mt-2 border border-gray-200 rounded-md max-h-60 overflow-y-auto">
                     {searchResults.map((part) => (
                       <PartSearchResult 
@@ -763,6 +859,42 @@ const Estimation: React.FC = () => {
                         onAddPart={addPartToList}
                       />
                     ))}
+                  </div>
+                )}
+
+                {/* AI Search Results */}
+                {searchMode === 'ai' && aiSearchResults && aiSearchResults.length > 0 && (
+                  <div className="mt-2 border border-blue-200 rounded-md max-h-60 overflow-y-auto bg-blue-50">
+                    {aiSearchResults.map((result) => (
+                      <div key={result.part.product_code} className="px-3 py-2 hover:bg-blue-100 border-b border-blue-100">
+                        <div className="flex items-center justify-between">
+                          <div className="flex-1 cursor-pointer" onClick={() => addPartToList(result.part, 1)}>
+                            <div className="flex items-center gap-2">
+                              <div className="font-medium text-gray-900">{result.part.product_code}</div>
+                              <div className="text-xs bg-blue-200 text-blue-800 px-2 py-1 rounded">
+                                {Math.round((result.score || 0) * 100)}% match
+                              </div>
+                            </div>
+                            <div className="text-sm text-gray-600">{result.part.product_name}</div>
+                          </div>
+                          <button
+                            onClick={() => addPartToList(result.part, 1)}
+                            className="px-3 py-1 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 focus:outline-none"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* No Results Message */}
+                {searchQuery && !loading && !aiSearchLoading && 
+                 ((searchMode === 'normal' && (!searchResults || searchResults.length === 0)) ||
+                  (searchMode === 'ai' && (!aiSearchResults || aiSearchResults.length === 0))) && (
+                  <div className="mt-2 text-center py-3 text-gray-500 text-sm">
+                    {searchMode === 'normal' ? 'No parts found.' : 'No similar parts found.'}
                   </div>
                 )}
               </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Brain, BarChart3, Settings, Loader2, Database } from 'lucide-react';
+import { Search, Brain, BarChart3, Loader2 } from 'lucide-react';
 
 interface RAGSearchResult {
   product_code: number;
@@ -39,7 +39,6 @@ const RAGSearch: React.FC = () => {
   const [model, setModel] = useState('');
   const [stats, setStats] = useState<EmbeddingStats | null>(null);
   const [showStats, setShowStats] = useState(false);
-  const [creatingEmbeddings, setCreatingEmbeddings] = useState(false);
 
   useEffect(() => {
     fetchStats();
@@ -113,37 +112,6 @@ const RAGSearch: React.FC = () => {
     }
   };
 
-  const handleCreateEmbeddings = async () => {
-    if (!confirm('This will generate embeddings for all parts. This may take a long time. Continue?')) {
-      return;
-    }
-
-    setCreatingEmbeddings(true);
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch('/api/admin/embeddings/create', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        alert('Embeddings created successfully!');
-        fetchStats();
-      } else {
-        const error = await response.json();
-        alert('Failed to create embeddings: ' + error.error);
-      }
-    } catch (error) {
-      console.error('Failed to create embeddings:', error);
-      alert('Failed to create embeddings. Please check your permissions.');
-    } finally {
-      setCreatingEmbeddings(false);
-    }
-  };
-
   const formatScore = (score: number) => {
     return (score * 100).toFixed(1) + '%';
   };
@@ -165,18 +133,6 @@ const RAGSearch: React.FC = () => {
           >
             <BarChart3 className="w-4 h-4" />
             {showStats ? 'Hide' : 'Show'} Stats
-          </button>
-          <button
-            onClick={handleCreateEmbeddings}
-            disabled={creatingEmbeddings}
-            className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
-          >
-            {creatingEmbeddings ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Database className="w-4 h-4" />
-            )}
-            {creatingEmbeddings ? 'Creating...' : 'Create Embeddings'}
           </button>
         </div>
       </div>
