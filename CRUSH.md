@@ -11,17 +11,13 @@ CostEstimate/
 ├── estimation.go           # Estimation list handlers
 ├── routes.go               # Route definitions
 ├── embeddings.go           # SQLite-based embedding functionality
-├── faiss_embeddings.go     # Faiss-based embedding functionality
+├── go_vectors.go           # Pure Go vector embeddings functionality
 ├── go.mod                  # Go module dependencies
 ├── purchase_data.db        # SQLite database (updated schema)
 ├── CRUSH.md                # This file
 ├── README.md               # Project documentation
 ├── RAG_SETUP.md            # RAG search setup guide
-├── setup_faiss.sh          # Faiss Python dependencies setup
 ├── start.sh                # Startup script
-├── faiss_data/             # Faiss data and Python scripts
-│   ├── requirements.txt      # Python dependencies
-│   └── faiss_manager.py   # Python Faiss management script
 └── frontend/               # React frontend
     ├── package.json
     ├── vite.config.ts
