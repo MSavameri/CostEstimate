@@ -1,0 +1,79 @@
+# Git
+.git
+.gitignore
+
+# Documentation
+README.md
+CRUSH.md
+
+# Logs
+*.log
+logs/
+
+# Database files (will be mounted as volume)
+*.db
+*.sqlite
+*.sqlite3
+purchase_data.db
+
+# Node modules and build artifacts
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Test files
+*.test
+*.out
+
+# Go specific
+vendor/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+go.work
+
+# Archive files
+*.zip
+*.tar
+*.tar.gz
+*.rar
+
+# Docker files
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Shell scripts
+*.sh
+
+# Python files
+*.py
+
+# Excel files
+*.xlsx
+*.xls

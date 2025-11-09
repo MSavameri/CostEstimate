@@ -142,4 +142,4 @@ build.log
 build.err
 
 # Docker (keep docker-compose.yml and Dockerfile)
-.dockerignore
+.dockerignorepurchase_data.db.7z
