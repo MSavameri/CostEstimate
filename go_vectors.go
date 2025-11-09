@@ -258,12 +258,18 @@ func (gvs *GoVectorService) SearchSimilar(query string, topK int, threshold floa
 			sim.productCode).Scan(&part.ID, &part.ProductID, &part.ProductCode, &part.ProductName)
 		if err != nil {
 			if err == sql.ErrNoRows {
-				// Part not found, skip but use cached name
+				// Part not found in database, use cached metadata but log warning
+				fmt.Printf("Warning: Product code %d not found in parts database, using cached name '%s'\n", sim.productCode, sim.productName)
 				results = append(results, RAGSearchResult{
 					ProductCode: sim.productCode,
 					ProductName: sim.productName,
 					Score:       sim.score,
-					Part:        Part{ProductCode: sim.productCode, ProductName: sim.productName},
+					Part: Part{
+						ID:          0,
+						ProductID:   0,
+						ProductCode:  sim.productCode,
+						ProductName:  sim.productName,
+					},
 				})
 				continue
 			}
@@ -712,4 +718,78 @@ func deleteGoVectorsHandler(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Go vector embeddings deleted successfully"})
+}
+
+// Go vectors diagnostic handler
+func goVectorsDiagnosticHandler(c *gin.Context) {
+	if goVectorService == nil || !goVectorService.isIndexed {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Go vectors service not initialized"})
+		return
+	}
+
+	type MissingPartInfo struct {
+		ProductCode int    `json:"product_code"`
+		CachedName  string `json:"cached_name"`
+	}
+
+	type PartInfo struct {
+		ProductCode int    `json:"product_code"`
+		ProductName string `json:"product_name"`
+		InDatabase  bool   `json:"in_database"`
+	}
+
+	type DiagnosticInfo struct {
+		VectorCount     int                    `json:"vector_count"`
+		Model           string                 `json:"model"`
+		MissingParts    []MissingPartInfo      `json:"missing_parts"`
+		SampleParts     []PartInfo             `json:"sample_parts"`
+		DatabaseParts   int                    `json:"database_parts"`
+	}
+
+	diagnostic := DiagnosticInfo{
+		VectorCount: len(goVectorService.vectors),
+		Model:       goVectorService.model,
+		MissingParts: []MissingPartInfo{},
+		SampleParts:  []PartInfo{},
+	}
+
+	// Check database parts count
+	err := goVectorService.db.QueryRow("SELECT COUNT(*) FROM parts WHERE product_name IS NOT NULL AND product_name != ''").Scan(&diagnostic.DatabaseParts)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to count database parts"})
+		return
+	}
+
+	// Check for missing parts in database
+	missingCount := 0
+	sampleCount := 0
+	for productCode, productName := range goVectorService.metadata {
+		var dbProductName string
+		err := goVectorService.db.QueryRow("SELECT product_name FROM parts WHERE product_code = ?", productCode).Scan(&dbProductName)
+		
+		partInfo := PartInfo{
+			ProductCode: productCode,
+			ProductName: productName,
+			InDatabase:  err != sql.ErrNoRows,
+		}
+
+		// Add to sample parts (first 10)
+		if sampleCount < 10 {
+			diagnostic.SampleParts = append(diagnostic.SampleParts, partInfo)
+			sampleCount++
+		}
+
+		// Track missing parts
+		if err == sql.ErrNoRows {
+			missingCount++
+			if len(diagnostic.MissingParts) < 20 { // Limit to first 20 missing parts
+				diagnostic.MissingParts = append(diagnostic.MissingParts, MissingPartInfo{
+					ProductCode: productCode,
+					CachedName:  productName,
+				})
+			}
+		}
+	}
+
+	c.JSON(http.StatusOK, diagnostic)
 }

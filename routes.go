@@ -26,6 +26,7 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		public.POST("/rag/search-go", ragSearchGoHandler)
 		public.GET("/embeddings/stats", embeddingStatsHandler)
 		public.GET("/go-vectors/stats", goVectorsStatsHandler)
+		public.GET("/go-vectors/diagnostic", goVectorsDiagnosticHandler)
 		
 		// Exchange Rates (public - display only)
 		public.GET("/exchange-rates", getExchangeRatesHandler(db))
