@@ -1,20 +1,13 @@
-version: '3.8'
-
 services:
-  costestimation:
+  costestimate:
     build: .
-    container_name: costestimation-app
     ports:
       - "8888:8888"
     volumes:
-      # Mount database file for persistence
-      - ./data:/app/data
-      # Optional: Mount logs directory
+      - ./purchase_data.db:/app/purchase_data.db
       - ./logs:/app/logs
     environment:
-      - TZ=Asia/Tehran
-      - JWT_SECRET=your-secret-key-change-in-production
-      - PORT=8888
+      - GIN_MODE=release
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8888/health"]
@@ -22,15 +15,3 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
-    networks:
-      - costestimation-network
-
-networks:
-  costestimation-network:
-    driver: bridge
-
-volumes:
-  data:
-    driver: local
-  logs:
-    driver: local
