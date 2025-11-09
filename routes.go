@@ -15,6 +15,7 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		
 		// Parts search (public for now, can be restricted if needed)
 		public.GET("/parts/search", searchPartsHandler(db))
+		public.GET("/parts/search-by-request", searchByRequestNumberHandler(db))
 		public.GET("/parts/:product_code", getPartHandler(db))
 		public.GET("/parts/:product_code/price-history", getPartPriceHistoryHandler(db))
 		public.GET("/parts/:product_code/ml-prediction", getMLPredictionHandler(db))

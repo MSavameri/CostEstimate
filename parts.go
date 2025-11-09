@@ -335,3 +335,60 @@ func getPartHierarchyHandler(db *sql.DB) gin.HandlerFunc {
 		c.JSON(http.StatusOK, nodes)
 	}
 }
+
+func searchByRequestNumberHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		requestNumber := c.Query("request_number")
+		if requestNumber == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Query parameter 'request_number' is required"})
+			return
+		}
+
+		// Query inventory_transactions and join with parts to get all parts in the same request
+		rows, err := db.Query(`
+			SELECT DISTINCT 
+				p.id, p.product_id, p.product_code, p.product_name,
+				it.request_quantity, it.unit_price, it.measurement_unit
+			FROM inventory_transactions it
+			JOIN parts p ON it.part_id = p.product_code
+			WHERE it.request_number = ?
+			ORDER BY p.product_code
+		`, requestNumber)
+		
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			return
+		}
+		defer rows.Close()
+
+		type RequestPart struct {
+			ID               int     `json:"id"`
+			ProductID        int     `json:"product_id"`
+			ProductCode      int     `json:"product_code"`
+			ProductName      string  `json:"product_name"`
+			RequestQuantity  string  `json:"request_quantity"`
+			UnitPrice        string  `json:"unit_price"`
+			MeasurementUnit  string  `json:"measurement_unit"`
+		}
+
+		var parts []RequestPart
+		for rows.Next() {
+			var part RequestPart
+			err := rows.Scan(
+				&part.ID, &part.ProductID, &part.ProductCode, &part.ProductName,
+				&part.RequestQuantity, &part.UnitPrice, &part.MeasurementUnit,
+			)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan part data"})
+				return
+			}
+			parts = append(parts, part)
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"request_number": requestNumber,
+			"parts":          parts,
+			"total":          len(parts),
+		})
+	}
+}

@@ -411,9 +411,11 @@ const Estimation: React.FC = () => {
   const [newListName, setNewListName] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<any[]>([])
-  const [searchMode, setSearchMode] = useState<'normal' | 'ai'>('normal')
+  const [searchMode, setSearchMode] = useState<'normal' | 'ai' | 'request'>('normal')
   const [aiSearchResults, setAiSearchResults] = useState<any[]>([])
   const [aiSearchLoading, setAiSearchLoading] = useState(false)
+  const [requestSearchResults, setRequestSearchResults] = useState<any[]>([])
+  const [requestSearchLoading, setRequestSearchLoading] = useState(false)
   const [loading, setLoading] = useState(false)
   const [listsLoading, setListsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -492,6 +494,7 @@ const Estimation: React.FC = () => {
     if (!query.trim()) {
       setSearchResults([])
       setAiSearchResults([])
+      setRequestSearchResults([])
       return
     }
 
@@ -524,6 +527,7 @@ const Estimation: React.FC = () => {
           const data = await response.json()
           setAiSearchResults(data.results || [])
           setSearchResults([])
+          setRequestSearchResults([])
         } else {
           const error = await response.json()
           alert('AI search failed: ' + error.error)
@@ -536,16 +540,34 @@ const Estimation: React.FC = () => {
       } finally {
         setAiSearchLoading(false)
       }
+    } else if (searchMode === 'request') {
+      // Request number search
+      setRequestSearchLoading(true)
+      try {
+        const response = await api.get(`/parts/search-by-request?request_number=${encodeURIComponent(query)}`)
+        setRequestSearchResults(response.data.parts || [])
+        setSearchResults([])
+        setAiSearchResults([])
+      } catch (err: any) {
+        setError('Request search failed')
+        setRequestSearchResults([])
+        setSearchResults([])
+        setAiSearchResults([])
+      } finally {
+        setRequestSearchLoading(false)
+      }
     } else {
       // Normal search
       try {
         const response = await api.get(`/parts/search?q=${encodeURIComponent(query)}`)
         setSearchResults(response.data || [])
         setAiSearchResults([])
+        setRequestSearchResults([])
       } catch (err: any) {
         setError('Search failed')
         setSearchResults([])
         setAiSearchResults([])
+        setRequestSearchResults([])
       }
     }
   }
@@ -566,7 +588,34 @@ const Estimation: React.FC = () => {
       setSearchQuery('')
       setSearchResults([])
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to add part')
+      console.error('Failed to add part:', err)
+      alert('Failed to add part: ' + (err.response?.data?.error || err.message))
+    }
+  }
+
+  const addAllPartsFromRequest = async (parts: any[]) => {
+    if (!selectedList) return
+
+    try {
+      // Add each part to the estimation list
+      for (const part of parts) {
+        const item = {
+          product_code: part.product_code,
+          quantity: parseInt(part.request_quantity) || 1, // Use request quantity if available
+          unit_price: 0,
+          notes: `From request ${searchQuery}`
+        }
+
+        await api.post(`/estimations/${selectedList.id}/items`, item)
+      }
+      
+      loadListItems(selectedList.id)
+      setSearchQuery('')
+      setRequestSearchResults([])
+      alert(`Successfully added ${parts.length} parts from request ${searchQuery} to the estimation list.`)
+    } catch (err: any) {
+      console.error('Failed to add parts from request:', err)
+      alert('Failed to add parts from request: ' + (err.response?.data?.error || err.message))
     }
   }
 
@@ -819,6 +868,16 @@ const Estimation: React.FC = () => {
                   >
                     AI Search
                   </button>
+                  <button
+                    onClick={() => setSearchMode('request')}
+                    className={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+                      searchMode === 'request' 
+                        ? 'bg-green-600 text-white' 
+                        : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                    }`}
+                  >
+                    Request Search
+                  </button>
                 </div>
 
                 {/* Search Input */}
@@ -828,13 +887,15 @@ const Estimation: React.FC = () => {
                     placeholder={
                       searchMode === 'normal' 
                         ? "Search by product code or description..." 
-                        : "Describe the part you're looking for..."
+                        : searchMode === 'ai'
+                        ? "Describe the part you're looking for..."
+                        : "Enter request number..."
                     }
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
-                  {(loading || aiSearchLoading) && (
+                  {(loading || aiSearchLoading || requestSearchLoading) && (
                     <div className="absolute right-3 top-2.5">
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
                     </div>
@@ -846,6 +907,13 @@ const Estimation: React.FC = () => {
                   <div className="mt-2 text-sm text-blue-600 flex items-center">
                     <div className="animate-spin rounded-full h-3 w-3 border-b border-blue-600 mr-2"></div>
                     AI searching...
+                  </div>
+                )}
+
+                {requestSearchLoading && (
+                  <div className="mt-2 text-sm text-green-600 flex items-center">
+                    <div className="animate-spin rounded-full h-3 w-3 border-b border-green-600 mr-2"></div>
+                    Searching request...
                   </div>
                 )}
 
@@ -889,12 +957,61 @@ const Estimation: React.FC = () => {
                   </div>
                 )}
 
+                {/* Request Search Results */}
+                {searchMode === 'request' && requestSearchResults && requestSearchResults.length > 0 && (
+                  <div className="mt-2 border border-green-200 rounded-md max-h-60 overflow-y-auto bg-green-50">
+                    <div className="px-3 py-2 border-b border-green-200 bg-green-100">
+                      <div className="flex items-center justify-between">
+                        <div className="text-sm font-medium text-green-800">
+                          Request {searchQuery} - {requestSearchResults.length} parts found
+                        </div>
+                        <button
+                          onClick={() => addAllPartsFromRequest(requestSearchResults)}
+                          className="px-3 py-1 bg-green-600 text-white text-sm rounded hover:bg-green-700 focus:outline-none"
+                        >
+                          Add All ({requestSearchResults.length})
+                        </button>
+                      </div>
+                    </div>
+                    {requestSearchResults.map((part) => (
+                      <div key={part.product_code} className="px-3 py-2 hover:bg-green-100 border-b border-green-100">
+                        <div className="flex items-center justify-between">
+                          <div className="flex-1 cursor-pointer" onClick={() => addPartToList(part, parseInt(part.request_quantity) || 1)}>
+                            <div className="flex items-center gap-2">
+                              <div className="font-medium text-gray-900">{part.product_code}</div>
+                              <div className="text-xs bg-green-200 text-green-800 px-2 py-1 rounded">
+                                Qty: {part.request_quantity || '1'}
+                              </div>
+                              <div className="text-xs bg-gray-200 text-gray-700 px-2 py-1 rounded">
+                                {part.measurement_unit || 'unit'}
+                              </div>
+                            </div>
+                            <div className="text-sm text-gray-600">{part.product_name}</div>
+                            {part.unit_price && (
+                              <div className="text-xs text-gray-500">Price: ${part.unit_price}</div>
+                            )}
+                          </div>
+                          <button
+                            onClick={() => addPartToList(part, parseInt(part.request_quantity) || 1)}
+                            className="px-3 py-1 bg-green-600 text-white text-sm rounded hover:bg-green-700 focus:outline-none"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {/* No Results Message */}
-                {searchQuery && !loading && !aiSearchLoading && 
+                {searchQuery && !loading && !aiSearchLoading && !requestSearchLoading && 
                  ((searchMode === 'normal' && (!searchResults || searchResults.length === 0)) ||
-                  (searchMode === 'ai' && (!aiSearchResults || aiSearchResults.length === 0))) && (
+                  (searchMode === 'ai' && (!aiSearchResults || aiSearchResults.length === 0)) ||
+                  (searchMode === 'request' && (!requestSearchResults || requestSearchResults.length === 0))) && (
                   <div className="mt-2 text-center py-3 text-gray-500 text-sm">
-                    {searchMode === 'normal' ? 'No parts found.' : 'No similar parts found.'}
+                    {searchMode === 'normal' ? 'No parts found.' : 
+                     searchMode === 'ai' ? 'No similar parts found.' : 
+                     'No request found or no parts in this request.'}
                   </div>
                 )}
               </div>
