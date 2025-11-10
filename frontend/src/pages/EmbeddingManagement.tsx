@@ -215,39 +215,6 @@ const EmbeddingManagement: React.FC = () => {
     }
   };
 
-  const pullModel = async (modelName: string) => {
-    if (!confirm(`This will download model "${modelName}". This may take a while and require significant disk space. Continue?`)) {
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch('/api/admin/ollama/pull', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ model: modelName }),
-      });
-
-      if (response.ok) {
-        alert(`Model "${modelName}" pull initiated! Please wait for download to complete, then refresh the model list.`);
-        // Don't immediately refresh models as they might still be downloading
-        // User can manually refresh when download is complete
-      } else {
-        const error = await response.json();
-        alert('Failed to pull model: ' + error.error);
-      }
-    } catch (error) {
-      console.error('Failed to pull model:', error);
-      alert('Failed to pull model.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="max-w-6xl mx-auto p-6">
       <div className="flex items-center justify-between mb-8">
@@ -411,8 +378,7 @@ const EmbeddingManagement: React.FC = () => {
                 onChange={(e) => {
                   if (e.target.value) {
                     console.log('Model selected for management:', e.target.value);
-                    // This could be used for model management actions
-                    pullModel(e.target.value);
+                    // This could be used for model management actions in the future
                   }
                 }}
                 className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
@@ -425,24 +391,9 @@ const EmbeddingManagement: React.FC = () => {
                   </option>
                 ))}
               </select>
-              <button
-                onClick={() => {
-                  const select = document.querySelector('select:not([disabled])') as HTMLSelectElement;
-                  if (select?.value && select.value !== "") {
-                    console.log('Manage button clicked, value:', select.value);
-                    pullModel(select.value);
-                    // Reset select to placeholder
-                    select.value = "";
-                  }
-                }}
-                disabled={loading}
-                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
-              >
-                Pull
-              </button>
             </div>
             <p className="mt-1 text-xs text-gray-500">
-              Use this dropdown to pull additional models. Click refresh to update the list after pulling new models.
+              Select a model to view details and manage embeddings. Click refresh to update the model list.
             </p>
           </div>
         </div>
