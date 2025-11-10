@@ -55,7 +55,6 @@ const Admin: React.FC = () => {
   const [testConnectionLoading, setTestConnectionLoading] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
   const [creatingEmbeddings, setCreatingEmbeddings] = useState(false);
-  const [pullingModel, setPullingModel] = useState<string | null>(null);
 
   const token = localStorage.getItem('token');
 
@@ -208,29 +207,6 @@ const Admin: React.FC = () => {
       setTestResult(`Connection failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
       setTestConnectionLoading(false);
-    }
-  };
-
-  const pullOllamaModel = async (modelName: string) => {
-    setPullingModel(modelName);
-    
-    try {
-      const response = await fetch('/api/admin/ollama/pull', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ model: modelName })
-      });
-
-      if (response.ok) {
-        await fetchAvailableModels();
-      }
-    } catch (error) {
-      console.error('Failed to pull model:', error);
-    } finally {
-      setPullingModel(null);
     }
   };
 
@@ -742,13 +718,6 @@ const Admin: React.FC = () => {
                                 Size: {(model.size / 1024 / 1024 / 1024).toFixed(1)}GB
                               </div>
                             </div>
-                            <button
-                              onClick={() => pullOllamaModel(model.name)}
-                              disabled={pullingModel === model.name}
-                              className="bg-green-600 text-white px-3 py-1 rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 disabled:opacity-50"
-                            >
-                              {pullingModel === model.name ? 'Pulling...' : 'Pull'}
-                            </button>
                           </div>
                         ))}
                       </div>
