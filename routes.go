@@ -31,6 +31,14 @@ func setupRoutes(r *gin.Engine, db *sql.DB) {
 		// Exchange Rates (public - display only)
 		public.GET("/exchange-rates", getExchangeRatesHandler(db))
 		public.GET("/exchange-rates/stats", getExchangeRateStatsHandler(db))
+		
+		// BI Dashboard analytics (public)
+		public.GET("/analytics/buy-price-by-year", getBuyPriceByYearHandler(db))
+		public.GET("/analytics/buy-by-month", getBuyByMonthHandler(db))
+		public.GET("/analytics/top-requests", getTopRequestsHandler(db))
+		public.GET("/analytics/top-items", getTopItemsHandler(db))
+		public.GET("/analytics/recent-items", getRecentItemsHandler(db))
+		public.GET("/analytics/summary", getAnalyticsSummaryHandler(db))
 	}
 
 	// Protected routes

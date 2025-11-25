@@ -12,6 +12,7 @@ CostEstimate/
 ├── routes.go               # Route definitions
 ├── embeddings.go           # SQLite-based embedding functionality
 ├── go_vectors.go           # Pure Go vector embeddings functionality
+├── analytics.go            # BI dashboard analytics handlers
 ├── go.mod                  # Go module dependencies
 ├── purchase_data.db        # SQLite database (updated schema)
 ├── CRUSH.md                # This file
@@ -66,12 +67,12 @@ cd /home/mola/go/CostEstimate
 
 ### Backend (Go)
 ```bash
-# Build the application
+# Build the application (includes all Go files including analytics)
 cd /home/mola/go/CostEstimate
-go build -o costestimate main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go ml_predictor_go.go embeddings.go go_vectors.go
+go build -o costestimate *.go
 
-# Run the server (include all files for ML integration and RAG search)
-go run main.go database.go models.go auth.go parts.go estimation.go routes.go exchange_rates.go admin.go ml_predictor_go.go embeddings.go go_vectors.go
+# Run the server (include all files for ML integration, RAG search, and BI analytics)
+go run *.go
 ```
 
 ### RAG Search Setup
@@ -120,6 +121,13 @@ npm run build
 - `GET /api/parts/:product_code/ml-prediction` - Get ML price prediction for individual part
 - `GET /api/parts/hierarchy/:product_code` - Get part hierarchy
 
+### BI Dashboard Analytics
+- `GET /api/analytics/buy-price-by-year` - Get buy price per year grouped by currency type
+- `GET /api/analytics/buy-by-month` - Get buy per month for current year
+- `GET /api/analytics/top-requests` - Get top 10 request numbers by amount
+- `GET /api/analytics/top-items` - Get top 10 items by total amount
+- `GET /api/analytics/recent-items` - Get last 10 most recent items purchased
+
 ### RAG Search
 - `POST /api/rag/search` - Search parts using semantic similarity (SQLite fallback)
 - `POST /api/rag/search-go` - Search parts using optimized Go vectors (recommended)
@@ -164,7 +172,31 @@ The application uses the updated database schema with the following main tables:
 4. **Cost Calculation** - Automatic price lookup from historical transactions
 5. **ML Price Prediction** - Machine learning predictions using 6 models and ensemble methods
 6. **RAG Search** - AI-powered semantic search using optimized Go vectors
-7. **Responsive UI** - Modern React frontend with Tailwind CSS
+7. **BI Dashboard** - Business intelligence dashboard with charts and analytics
+8. **Responsive UI** - Modern React frontend with Tailwind CSS
+
+## BI Dashboard Features
+
+### Analytics Overview
+- **Summary Cards**: Display key metrics including total requests, items, monthly transactions, and recent purchases
+- **Interactive Charts**: Visual representation of purchase data using Chart.js
+- **Real-time Data**: Live analytics from inventory_transactions and parts tables
+
+### Available Charts
+- **Buy Price per Year**: Grouped by currency type with distinct colors (USD, EUR, IRR, GBP)
+- **Buy per Month**: Monthly purchase trends for the current year
+- **Top 10 Request Numbers**: Highest value requests by total amount
+- **Top 10 Items**: Most valuable items by total purchase amount
+
+### Data Tables
+- **Recent Items Table**: Last 10 purchased items with detailed information
+- **Product Details**: Product code, name, purchase date, unit price, quantity, and total amount
+
+### Chart Features
+- **Multi-currency Support**: Different colors for different currency types
+- **Responsive Design**: Charts adapt to different screen sizes
+- **Interactive Tooltips**: Hover over charts for detailed information
+- **Color Coding**: Consistent color scheme across all chart types
 
 ## RAG Search Features
 
